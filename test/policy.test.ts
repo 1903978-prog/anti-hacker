@@ -94,3 +94,23 @@ describe("policy engine (fail-closed gate)", () => {
     expect(approvals.some((r) => r.decision === "deny")).toBe(true);
   });
 });
+
+describe("one scan per target at a time", () => {
+  it("denies a second scan while one is running, but not for another target or after it ended", async () => {
+    const db = freshDb();
+    await prove(db, "eendigo.com");
+    await prove(db, "10bonds.com");
+    const insert = (id: string, status: string, startedAt: string) =>
+      db.prepare(`INSERT INTO scans (id, target, mode, status, started_at) VALUES (?, 'eendigo.com', 'passive', ?, ?)`).run(id, status, startedAt);
+    insert("a", "running", new Date().toISOString());
+    const d = requestApproval(db, { actor: "op", target: "eendigo.com", mode: "passive" });
+    expect(d.allowed).toBe(false);
+    expect(d.reason).toMatch(/already running/);
+    expect(requestApproval(db, { actor: "op", target: "10bonds.com", mode: "passive" }).allowed).toBe(true);
+    // a scan that finished, or one that crashed long ago, does not block
+    db.prepare(`UPDATE scans SET status = 'completed' WHERE id = 'a'`).run();
+    insert("b", "running", new Date(Date.now() - 10 * 60_000).toISOString());
+    expect(requestApproval(db, { actor: "op", target: "eendigo.com", mode: "passive" }).allowed).toBe(true);
+  });
+});
+

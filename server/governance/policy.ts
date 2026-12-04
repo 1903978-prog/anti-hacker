@@ -2,7 +2,7 @@ import type { DB } from "../db.js";
 import { toHostname } from "../util/host.js";
 import { getEntry } from "../ownership/allowlist.js";
 import { isEngaged } from "./killswitch.js";
-import { resolveLimits, type RequestedLimits, type ResourceLimits } from "./limits.js";
+import { HARD_CAPS, resolveLimits, type RequestedLimits, type ResourceLimits } from "./limits.js";
 import { appendAudit } from "../audit/log.js";
 
 export type ScanMode = "passive" | "active";
@@ -73,6 +73,17 @@ export function requestApproval(db: DB, req: ScanRequest): Decision {
     const limitCheck = resolveLimits(req.limits);
     if (!limitCheck.ok) {
       return denied(db, { ...req, target: host }, limitCheck.reason ?? "limits exceeded", host);
+    }
+
+    // One scan per target at a time: the request caps are per scan, so parallel
+    // scans would multiply the load on the target. A "running" row older than the
+    // longest allowed run (plus slack) is a crashed scan and does not block.
+    const staleBefore = new Date(Date.now() - (HARD_CAPS.maxRuntimeMs + 3 * 60_000)).toISOString();
+    const busy = db
+      .prepare(`SELECT 1 FROM scans WHERE target = ? AND status = 'running' AND started_at > ? LIMIT 1`)
+      .get(host, staleBefore);
+    if (busy) {
+      return denied(db, { ...req, target: host }, "another scan of this target is already running", host);
     }
 
     appendAudit(db, {

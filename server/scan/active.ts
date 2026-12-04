@@ -104,6 +104,10 @@ export async function runActiveScan(
   let sent = 0;
 
   const withinBudget = () => now() - startedMs < limits.maxRuntimeMs;
+  // One request never waits longer than 10 s, nor past what is left of the scan's
+  // runtime budget (the old value was the whole budget, so one slow request could
+  // let a scan run far past its cap).
+  const reqTimeout = () => Math.max(1000, Math.min(10_000, limits.maxRuntimeMs - (now() - startedMs)));
   const canSend = () => sent < limits.maxTotalRequests && withinBudget();
 
   try {
@@ -113,7 +117,7 @@ export async function runActiveScan(
       return abort(db, scanId, req.actor, host, "request/runtime budget exhausted before any probe");
     }
     const noisePath = `/secval-probe-${randomUUID().slice(0, 8)}`;
-    const baseline = await httpProbe(`https://${host}${noisePath}`, limits.maxRuntimeMs);
+    const baseline = await httpProbe(`https://${host}${noisePath}`, reqTimeout());
     sent++;
 
     if (baseline.status >= 200 && baseline.status < 300) {
@@ -132,7 +136,7 @@ export async function runActiveScan(
         if (!canSend()) break;
         await sleep(minGapMs); // rate limit
         if (!canSend()) break; // budget may have run out while waiting
-        const res = await httpProbe(`https://${host}${p.path}`, limits.maxRuntimeMs);
+        const res = await httpProbe(`https://${host}${p.path}`, reqTimeout());
         sent++;
         const f = analyzeExposure(p, res.status);
         if (f) findings.push(f);
@@ -145,13 +149,13 @@ export async function runActiveScan(
     if (canSend()) {
       await sleep(minGapMs);
       if (canSend()) {
-        const home = await httpProbe(`https://${host}/`, limits.maxRuntimeMs);
+        const home = await httpProbe(`https://${host}/`, reqTimeout());
         sent++;
         findings.push(...analyzeHeaders(home), ...analyzeCookies(home.setCookies));
       }
     }
     if (canSend()) {
-      const tlsResult = await tlsProbe(host, limits.maxRuntimeMs);
+      const tlsResult = await tlsProbe(host, reqTimeout());
       sent++;
       findings.push(...analyzeTls(tlsResult));
     }
@@ -161,7 +165,7 @@ export async function runActiveScan(
     if (canSend()) {
       await sleep(minGapMs);
       if (canSend()) {
-        const httpResult = await httpProbe(`http://${host}/`, limits.maxRuntimeMs);
+        const httpResult = await httpProbe(`http://${host}/`, reqTimeout());
         sent++;
         const f = analyzeHttpRedirect(httpResult);
         if (f) findings.push(f);
@@ -173,7 +177,7 @@ export async function runActiveScan(
     if (canSend()) {
       await sleep(minGapMs);
       if (canSend()) {
-        const opt = await httpProbe(`https://${host}/`, limits.maxRuntimeMs, "OPTIONS");
+        const opt = await httpProbe(`https://${host}/`, reqTimeout(), "OPTIONS");
         sent++;
         findings.push(...analyzeHttpMethods(opt.headers["allow"]));
       }
@@ -202,7 +206,7 @@ export async function runActiveScan(
         if (!canSend()) break;
         await sleep(minGapMs); // rate limit
         if (!canSend()) break;
-        const attempt = await authProbe(loginUrl, limits.maxRuntimeMs);
+        const attempt = await authProbe(loginUrl, reqTimeout());
         sent++;
         attempts.push(attempt);
         // Protection already proven; do not keep hammering the endpoint.
