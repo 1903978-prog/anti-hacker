@@ -162,8 +162,9 @@ export async function checkApp(
   else if (ms > CHAT_ALERT_MS) add("chat", "Lenovo gives an answer", "alert", `Answered in ${Math.round(ms / 1000)} s (limit 120 s).`);
   else add("chat", "Lenovo gives an answer", "pass", `Answered in ${(ms / 1000).toFixed(1)} s.`);
 
-  // 4. Downloading models must be blocked at the gateway.
-  const pull = await attempt("POST", "/api/pull", { ...authHeaders, "content-type": "application/json" }, JSON.stringify({ model: "secval-probe-do-not-pull:0" }));
+  // 4. Downloading models must be blocked at the gateway. The body names no model on purpose: if the block ever failed,
+  // Ollama would answer "model is required" and download nothing (CLAUDE.md section 2: never request or pull a model).
+  const pull = await attempt("POST", "/api/pull", { ...authHeaders, "content-type": "application/json" }, "{}");
   if (pull.status === 403) add("pull", "Model downloads are blocked", "pass", "POST /api/pull returned 403.");
   else if (pull.error) add("pull", "Model downloads are blocked", "alert", pull.error);
   else add("pull", "Model downloads are blocked", "fail", `POST /api/pull returned ${pull.status}, expected 403.`);
