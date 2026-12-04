@@ -66,6 +66,19 @@ describe("lenovo check", () => {
     expect(r.status).toBe("fail");
   });
 
+  it("never names a model when it tests the download block, so a failed block could not start a download", async () => {
+    let pullBody: string | undefined = "not called";
+    const inner = fake();
+    await checkApp("compplan", ENV, {
+      fetch: async (url, init) => {
+        if (new URL(url).pathname === "/api/pull") pullBody = init.body;
+        return inner(url, init);
+      },
+    });
+    expect(pullBody).toBeDefined();
+    expect(JSON.parse(pullBody as string)).toEqual({});
+  });
+
   it("alerts when the tunnel is down", async () => {
     const r = await checkApp("compplan", ENV, { fetch: async () => { throw new Error("down"); } });
     expect(r.status).toBe("alert");
