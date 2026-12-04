@@ -80,3 +80,7 @@ Node + Express 5 (React client later), better-sqlite3, zod, TypeScript (tsx to r
 Read and follow `EENDIGO_AEOS.md` (canonical, do not edit here) and `.engineering/aeos.config.json` at the start of every session in this repo; state lives in `.engineering/`. Everything above this block stays in force; where it is stricter, it wins. AEOS adds: one business-decision round, checkpoints, no production action without separate written approval.
 @EENDIGO_AEOS.md
 <!-- AEOS:END -->
+
+## Development and release efficiency
+
+Follow the development and release efficiency guidance in [AGENTS.md](AGENTS.md) alongside this repository's existing controls.
