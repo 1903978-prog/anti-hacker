@@ -90,7 +90,9 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
 
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", true); // behind Render's proxy; needed for correct req.ip
+  // One hop only (Render's proxy): req.ip is the address Render appended, so a caller
+  // cannot rotate fake X-Forwarded-For values to dodge the rate limit.
+  app.set("trust proxy", 1);
   app.use(securityHeaders());
   // Smaller pages and scripts: the first visit after a cold start is the slow one.
   app.use(compression());
