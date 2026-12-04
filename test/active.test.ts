@@ -225,3 +225,35 @@ describe("active scan (gated)", () => {
     expect(actions).toContain("scan.complete");
   });
 });
+
+describe("active scan request timeouts", () => {
+  it("never lets one request run longer than 10 seconds or past the scan's runtime budget", async () => {
+    const db = freshDb();
+    await proveAndEnableActive(db, "eendigo.com");
+    const seen: number[] = [];
+    const result = await runActiveScan(
+      db,
+      { actor: "op", target: "eendigo.com", loginPath: "/login" },
+      {
+        httpProbe: async (url: string, timeoutMs: number): Promise<HttpResult> => {
+          seen.push(timeoutMs);
+          return { status: 404, headers: {}, setCookies: [] };
+        },
+        authProbe: async (_u: string, timeoutMs: number): Promise<AuthAttemptResult> => {
+          seen.push(timeoutMs);
+          return { status: 401, rateLimited: false };
+        },
+        tlsProbe: async (_h: string, timeoutMs: number) => {
+          seen.push(timeoutMs);
+          return goodTls;
+        },
+        sleep: async () => {},
+        dnsProbe: async () => goodDns,
+      },
+    );
+    expect(result.status).toBe("completed");
+    expect(seen.length).toBeGreaterThan(5);
+    expect(Math.max(...seen)).toBeLessThanOrEqual(10_000);
+  });
+});
+

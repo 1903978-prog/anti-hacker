@@ -1,6 +1,7 @@
 import tls from "node:tls";
 import { randomBytes } from "node:crypto";
 import { Resolver } from "node:dns/promises";
+import { assertPublicHost } from "../util/publicHost.js";
 import type { AuthAttemptResult, DnsRecords, HttpResult, TlsResult } from "./types.js";
 
 /**
@@ -9,6 +10,7 @@ import type { AuthAttemptResult, DnsRecords, HttpResult, TlsResult } from "./typ
  */
 
 export async function httpProbe(url: string, timeoutMs: number, method = "GET"): Promise<HttpResult> {
+  await assertPublicHost(new URL(url).hostname);
   const res = await fetch(url, {
     method,
     redirect: "manual",
@@ -51,6 +53,7 @@ export async function authProbe(url: string, timeoutMs: number): Promise<AuthAtt
     password: randomBytes(16).toString("hex"),
   });
 
+  await assertPublicHost(new URL(url).hostname);
   const res = await fetch(url, {
     method: "POST",
     redirect: "manual",
@@ -105,7 +108,12 @@ export async function dnsProbe(host: string): Promise<DnsRecords> {
   return { txt, dmarcTxt, caa };
 }
 
-export function tlsProbe(host: string, timeoutMs: number): Promise<TlsResult> {
+export async function tlsProbe(host: string, timeoutMs: number): Promise<TlsResult> {
+  try {
+    await assertPublicHost(host);
+  } catch (err) {
+    return { protocol: null, validTo: null, authorized: false, authorizationError: (err as Error).message };
+  }
   return new Promise((resolve) => {
     let settled = false;
     const done = (r: TlsResult) => {

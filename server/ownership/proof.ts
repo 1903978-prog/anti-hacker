@@ -3,6 +3,7 @@ import { resolveTxt as dnsResolveTxt } from "node:dns/promises";
 import type { DB } from "../db.js";
 import { toHostname } from "../util/host.js";
 import { getEntry, markProven } from "./allowlist.js";
+import { assertPublicHost } from "../util/publicHost.js";
 import { appendAudit } from "../audit/log.js";
 
 export type ProofMethod = "dns-txt" | "token-file";
@@ -38,6 +39,7 @@ export function createChallenge(db: DB, input: string, actor: string): { host: s
 }
 
 async function realFetchTokenFile(host: string): Promise<string> {
+  await assertPublicHost(host);
   const res = await fetch(`https://${host}${TOKEN_FILE_PATH}`, {
     redirect: "error",
     signal: AbortSignal.timeout(10_000),

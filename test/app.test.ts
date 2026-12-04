@@ -126,6 +126,16 @@ describe("control-plane hardening", () => {
     expect(String(out.headers["set-cookie"])).toMatch(/Max-Age=0/);
   });
 
+  it("cannot dodge the per-address rate limit by faking X-Forwarded-For", async () => {
+    const a = app();
+    let blocked = false;
+    for (let i = 0; i < 260; i++) {
+      const r = await request(a).get("/api/allowlist").set(auth).set("X-Forwarded-For", `203.0.113.${i % 250}, 198.51.100.7`);
+      if (r.status === 429) blocked = true;
+    }
+    expect(blocked).toBe(true);
+  });
+
   it("slows down token guessing without locking out the right token", async () => {
     const a = app();
     for (let i = 0; i < 10; i++) {

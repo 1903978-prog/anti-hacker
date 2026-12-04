@@ -29,5 +29,10 @@ export function toHostname(input: string): string | null {
   if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(host)) {
     return null;
   }
+  // A domain name only: never an IP address (the browser form 0x7f.1 is
+  // normalised to digits by URL) and never a single-label internal name such as
+  // "localhost", so the allowlist cannot be pointed at this machine or the
+  // private network.
+  if (!host.includes(".") || /^[0-9.]+$/.test(host)) return null;
   return host;
 }

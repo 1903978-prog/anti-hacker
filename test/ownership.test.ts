@@ -25,6 +25,14 @@ describe("allowlist", () => {
     expect(getEntry(db, "example.com")).not.toBeNull();
   });
 
+  it("never accepts an IP address or an internal name as a domain", () => {
+    const db = freshDb();
+    for (const bad of ["127.0.0.1", "http://169.254.169.254/latest", "10.0.0.5", "0x7f.1", "localhost", "internal", "[::1]"]) {
+      expect(addDomain(db, bad, "op"), bad).toBeNull();
+    }
+    expect(addDomain(db, "example.com", "op")).toBe("example.com");
+  });
+
   it("rejects garbage input", () => {
     const db = freshDb();
     expect(addDomain(db, "not a domain!!", "op")).toBeNull();
