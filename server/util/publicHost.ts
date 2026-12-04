@@ -39,3 +39,14 @@ export async function assertPublicHost(host: string, resolve: Lookup = realLooku
   const bad = addrs.find(isPrivateAddress);
   if (bad) throw new Error(`${host} resolves to a non-public address; refused`);
 }
+
+/**
+ * Which proxy hops Express may believe (`trust proxy`). The direct peer (Render's load balancer) is trusted,
+ * and so is any further hop with an internal address (the platform's own proxies, which compplan measured on
+ * Render on 11 Nov 2026 to be all that a single trusted hop ever shows). Express then takes the RIGHTMOST
+ * PUBLIC entry of X-Forwarded-For as the client: whatever a visitor writes sits to the left of it, so faking
+ * the header cannot choose or rotate the address, and different visitors do not share one bucket.
+ */
+export function trustProxy(addr: string, hop: number): boolean {
+  return hop < 1 || isPrivateAddress(addr);
+}
