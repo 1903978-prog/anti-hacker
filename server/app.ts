@@ -73,6 +73,7 @@ import { listDeploys, rollbackTo, type RenderFetcher } from "./deploy/rollback.j
 import { eeesView } from "./eees/registry.js";
 import { getDelivery, tokenFrom, type DeliveryDeps } from "./delivery/ledger.js";
 import { getHistory } from "./delivery/history.js";
+import { trustProxy } from "./util/publicHost.js";
 
 // Until a real auth layer exists, the actor is a fixed operator identity.
 // Every governance action is still attributed in the audit trail.
@@ -90,9 +91,10 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
 
   const app = express();
   app.disable("x-powered-by");
-  // One hop only (Render's proxy): req.ip is the address Render appended, so a caller
-  // cannot rotate fake X-Forwarded-For values to dodge the rate limit.
-  app.set("trust proxy", 1);
+  // The direct peer plus the platform's internal hops: req.ip is the rightmost PUBLIC address in
+  // X-Forwarded-For, which the platform appended. A caller cannot rotate fake values to dodge the rate
+  // limit, and visitors do not all share one internal proxy address (see trustProxy).
+  app.set("trust proxy", trustProxy);
   app.use(securityHeaders());
   // Smaller pages and scripts: the first visit after a cold start is the slow one.
   app.use(compression());

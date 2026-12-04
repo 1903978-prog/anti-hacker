@@ -136,6 +136,18 @@ describe("control-plane hardening", () => {
     expect(blocked).toBe(true);
   });
 
+  it("one visitor flooding the API does not use up another visitor's allowance (internal proxy hops are skipped)", async () => {
+    const a = app();
+    const hop = "10.0.0.9"; // the platform's own internal hop, appended after the visitor's address
+    for (let i = 0; i < 250; i++) {
+      await request(a).get("/api/allowlist").set(auth).set("X-Forwarded-For", `198.51.100.7, ${hop}`);
+    }
+    const flooder = await request(a).get("/api/allowlist").set(auth).set("X-Forwarded-For", `198.51.100.7, ${hop}`);
+    const other = await request(a).get("/api/allowlist").set(auth).set("X-Forwarded-For", `198.51.100.8, ${hop}`);
+    expect(flooder.status).toBe(429);
+    expect(other.status).toBe(200);
+  });
+
   it("slows down token guessing without locking out the right token", async () => {
     const a = app();
     for (let i = 0; i < 10; i++) {
