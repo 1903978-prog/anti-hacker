@@ -7,12 +7,14 @@ import { loadReportFiles } from "./health/seed.js";
 import { startCiWatch } from "./health/ci.js";
 import { startRestoreDrill } from "./backup/drill.js";
 import { startDropboxWatch } from "./backup/dropbox.js";
+import { sweepStaleScans } from "./scan/sweep.js";
 import { startSecondCopy } from "./backup/secondCopy.js";
 import { startIntegrityWatch } from "./integrity.js";
 import { startDbarchScheduler } from "./dbarch/schedule.js";
 import { defaultDeps as dbarchDeps } from "./dbarch/routes.js";
 
 const db = openDb();
+sweepStaleScans(db);
 const app = createApp(db, { apiToken: process.env.SECVAL_API_TOKEN });
 const port = Number(process.env.PORT ?? 3000);
 
