@@ -867,7 +867,7 @@ export function analyzeDns(dns: DnsRecords): Finding[] {
       title: "No DMARC record",
       detail: "No DMARC policy was found at _dmarc; spoofed mail is not reported or rejected.",
     });
-  } else if (/p=none/i.test(dmarc)) {
+  } else if (/(?:^|;)\s*p\s*=\s*none\b/i.test(dmarc)) {
     findings.push({
       severity: "info",
       code: "dmarc-policy-none",
@@ -976,7 +976,10 @@ export function analyzeAuthLockout(attempts: AuthAttemptResult[]): Finding[] {
 
   const firstStatus = attempts[0]!.status;
   const allSameStatus = attempts.every((a) => a.status === firstStatus);
-  if (allSameStatus) {
+  // A missing endpoint (404/405), a server error or a failed request says nothing about
+  // login hardening: report it as inconclusive rather than "no rate limit".
+  const notALogin = firstStatus === 0 || firstStatus === 404 || firstStatus === 405 || firstStatus >= 500;
+  if (allSameStatus && !notALogin) {
     return [
       {
         severity: "medium",
