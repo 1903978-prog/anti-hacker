@@ -6,6 +6,7 @@ import {
   analyzeHttpRedirect,
   analyzeHttpMethods,
   analyzeDns,
+  analyzeAuthLockout,
 } from "../server/scan/checks.js";
 import type { HttpResult, TlsResult } from "../server/scan/types.js";
 
@@ -228,5 +229,22 @@ describe("tls checks", () => {
   it("warns when a certificate is expiring soon", () => {
     const codes = analyzeTls({ ...good, validTo: "2026-01-10T00:00:00Z" }, now).map((f) => f.code);
     expect(codes).toContain("tls-cert-expiring");
+  });
+});
+
+describe("audit 09 Dec: fewer false positives", () => {
+  it("DMARC: sp=none with p=reject is not a p=none policy", () => {
+    const f = analyzeDns({ txt: ["v=spf1 -all"], dmarcTxt: ["v=DMARC1; p=reject; sp=none"], caa: ["0 issue \"x\""] } as never);
+    expect(f.map((x) => x.code)).not.toContain("dmarc-policy-none");
+    const g = analyzeDns({ txt: ["v=spf1 -all"], dmarcTxt: ["v=DMARC1; p=none"], caa: ["0 issue \"x\""] } as never);
+    expect(g.map((x) => x.code)).toContain("dmarc-policy-none");
+  });
+  it("login check: a missing or failing endpoint is inconclusive, not 'no rate limit'", () => {
+    for (const status of [0, 404, 405, 503]) {
+      const f = analyzeAuthLockout([{ status, rateLimited: false }, { status, rateLimited: false }, { status, rateLimited: false }]);
+      expect(f.map((x) => x.code)).toEqual(["login-lockout-inconclusive"]);
+    }
+    const real = analyzeAuthLockout([{ status: 401, rateLimited: false }, { status: 401, rateLimited: false }]);
+    expect(real.map((x) => x.code)).toEqual(["no-login-rate-limit"]);
   });
 });

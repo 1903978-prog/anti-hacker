@@ -1,3 +1,4 @@
+import { assertPublicHost } from "../util/publicHost.js";
 import { z } from "zod";
 import type { DB } from "../db.js";
 import { listAllowlist } from "../ownership/allowlist.js";
@@ -257,6 +258,8 @@ export interface DbCheck {
 export type JsonFetch = (url: string, init: { headers: Record<string, string>; timeoutMs: number }) => Promise<{ status: number; text: string }>;
 
 const realFetch: JsonFetch = async (url, init) => {
+  // The token goes only to a public address (a proven name must not resolve to an internal one).
+  await assertPublicHost(new URL(url).hostname);
   const res = await fetch(url, { redirect: "manual", headers: init.headers, signal: AbortSignal.timeout(init.timeoutMs) });
   const text = await res.text();
   return { status: res.status, text: text.slice(0, MAX_BYTES + 1) };
