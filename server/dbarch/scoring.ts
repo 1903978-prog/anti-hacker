@@ -89,7 +89,8 @@ export function scoreArchitecture(ev: Evidence): CriterionScore[] {
   const unclassified = ev.inventory.filter((c) => c.classification === "UNVERIFIED").length;
   const fkDen = declared + confirmedMissing + 0.5 * unclassified;
 
-  const ran = ev.checks.filter((c) => c.outcome === "PASS" || c.outcome === "FAIL" || c.outcome === "UNVERIFIED");
+  // Only checks that reached a verdict count as verified: an UNVERIFIED check is missing evidence.
+  const ran = ev.checks.filter((c) => c.outcome === "PASS" || c.outcome === "FAIL");
   const decisive = ev.checks.filter((c) => c.outcome === "PASS" || c.outcome === "FAIL");
   const fails = ev.checks.filter((c) => c.outcome === "FAIL");
   const failRows = fails.reduce((a, c) => a + (c.failures ?? 0), 0);

@@ -292,6 +292,14 @@ describe("dbarch: scoring is deterministic and reproducible by hand", () => {
     expect(c.migrations!.subscores.find((s) => s.key === "drift")!.earned).toBeNull(); // first scan: N/V
     expect(c.security!.score).toBeNull(); // 4/10 measured -> coverage 0.4 < 0.5 -> N/V, not a number
   });
+  it("unverified checks do not count as verified relationships", () => {
+    const chk = (outcome: string) => ({ outcome, failures: 0, rowsExamined: 10 }) as never;
+    const inv = (n: number) => Array.from({ length: n }, () => ({ classification: "mandatory" })) as never;
+    const base = { inventory: inv(4), checksDefined: 4 };
+    const cover = (checks: unknown[]) => scoreArchitecture(ev({ ...base, checks } as never)).find((x) => x.key === "orphans")!.subscores.find((s) => s.key === "orphan_cover")!.earned;
+    expect(cover([chk("PASS"), chk("PASS"), chk("UNVERIFIED"), chk("UNVERIFIED")])).toBe(2); // 4 x 2/4, not 4
+    expect(cover([chk("PASS"), chk("FAIL"), chk("PASS"), chk("PASS")])).toBe(4);
+  });
   it("overall counts unmeasured criteria as zero and reports coverage", () => {
     const o = overallFrom(scoreArchitecture(ev({})));
     expect(o.coverage).toBeLessThan(1);
