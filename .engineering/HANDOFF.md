@@ -6,16 +6,16 @@
 Overwritten by `aeos.py checkpoint`:
 
 <!-- CHECKPOINT:BEGIN -->
-- Time: 2026-11-07 01:37 UTC
+- Time: 2026-12-04 08:48 UTC
 - Repo: 1903978-prog/anti-hacker
-- Branch: claude/project-thread-6o3ja2
-- SHA: a2d8093
-- Task done: 07 Nov audit; #48 re-verified (275 tests pass)
-- Next task: On Livio's exact words 'ship it': merge #48 (head a2d8093), confirm Render deploy, check /api/version, message app threads
-- Changes: .engineering/AUDIT-2026-11-07.md, TESTS.md
-- Tests run: npm run verify: 275/275, page check pass
-- Result: VERIFIED
-- Blockers: A: release word not given; B: Render/Fly secrets only Livio; sandbox cannot reach secval.onrender.com
-- Approvals held: D-001, D-002 draft PRs only
+- Branch: claude/proxy-trust-fix
+- SHA: 0e14327
+- Task done: 04 Dec audit + fixes: 7 fixes live (SecVal 02e2818); lm-op-model backup catch-up starts merged (3982e8b); proxy-trust correction in draft PR #78 (head 0e14327)
+- Next task: Fri 11 Dec: (1) PR #78: check CI, then ask Livio's button to merge (protected file app.ts, needs Owner-Approval line), confirm /health commit. (2) Read Mon 07 Dec backup check result (scheduled 15:30 UTC) and decide: Dropbox permission tick vs weekly check task. (3) Check nexus-eendigo, lm-op-model, 10bonds for the same proxy/hostname gaps (compplan already fine). (4) Finish audit: dbarch, quality/eees, scan rule logic. (5) Cleanup: stale running scans, deliveryExtras escH.
+- Changes: SecVal PRs #75 #76 merged; #77 incident closed with Livio's confirmation; lm-op-model PR #1023 merged; PR #78 open draft; .engineering/AUDIT-2026-12-04.md
+- Tests run: npm run verify exit 0 on 0e14327: 622 passed, 6 skipped, page check passed
+- Result: PARTIAL: #78 not merged, not verified live
+- Blockers: Dropbox files.content.read permission (Livio, deprioritised); Render account access; SRD-001 activation. No approval pending except merge of #78 (button not yet shown)
+- Approvals held: Livio button approvals: merge 5d2d167 (#75), merge c413a8b (#76), close #77, lm-op-model backup schedule PR #1023. None open.
 - Release restrictions: HOLD (CLAUDE.md rule 2): no PR, no push to a remote, no deploy unless Livio writes the exact words 'ship it'; until then commit locally only; HOLD: warn Livio before any action that spends GitHub Actions minutes or Render compute; HOLD: run `npm run verify` before every push; never push red or unrun; Safety layer (policy engine, allowlist, kill switch, audit trail) can never be bypassed; Lenovo: only qwen3:8b with keep_alive
 <!-- CHECKPOINT:END -->
