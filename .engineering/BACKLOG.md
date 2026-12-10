@@ -11,3 +11,4 @@ Only add tasks the user assigned. Each task also needs severity P0-P3, acceptanc
 
 ## Task details
 (none yet)
+| T-SECVAL-4 | Lenovo | Lenovo chat page (/chat.html, POST /api/lenovo/chat): streamed answers, qwen3:8b + keep_alive, policy-gated, capped, nothing stored on the server | TESTING | PARTIAL | No (local commit only, awaiting "ship it") | P2 | none yet | see git log |

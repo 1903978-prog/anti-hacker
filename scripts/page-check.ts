@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { chromium, type Page } from "playwright";
 import { openDb } from "../server/db.js";
 import { createApp } from "../server/app.js";
+import { addDomain, markProven } from "../server/ownership/allowlist.js";
 import { loadReportFiles } from "../server/health/seed.js";
 import { runAll } from "../server/dbarch/engine.js";
 import { CLASSIFIED } from "../server/dbarch/registry.js";
@@ -74,7 +75,20 @@ async function main(): Promise<void> {
           ? { status: 200, text: async () => JSON.stringify({ total_count: 27 }) }
           : { status: 404, text: async () => "{}" },
   };
-  const app = createApp(db, { apiToken: TOKEN, dbarch, delivery }); // seeds the allowlist the reports attach to
+  // Lenovo chat sample: a fake gateway that streams a Markdown answer, no network.
+  const lenovoEnv = { OLLAMA_BASE_URL: "https://lenovo.page-check.example", OLLAMA_CF_ACCESS_CLIENT_ID: "id", OLLAMA_CF_ACCESS_CLIENT_SECRET: "secret" };
+  const lenovoChatFetch = async () => ({
+    status: 200,
+    body: (async function* () {
+      for (const t of ["Here is a **list**:\n\n- one\n- two\n\n", "```js\nconst veryLongLineThatMustScrollInsideItsOwnBoxNotTheWholePage = 1234567890123456789012345678901234567890;\n```\n"]) {
+        yield JSON.stringify({ message: { content: t } }) + "\n";
+      }
+      yield '{"done":true}\n';
+    })(),
+  });
+  const app = createApp(db, { apiToken: TOKEN, dbarch, delivery, lenovoEnv, lenovoChatFetch }); // seeds the allowlist the reports attach to
+  addDomain(db, "lenovo.page-check.example", "page-check", "sample gateway");
+  markProven(db, "lenovo.page-check.example", "dns", "page-check");
   await runAll(db, "deep", dbarch);
   const loaded = loadReportFiles(db).filter((r) => r.loaded).length;
   const server = app.listen(0);
@@ -155,6 +169,17 @@ async function main(): Promise<void> {
             checks++;
           }
         }
+        // Lenovo chat page: send a message, wait for the streamed answer, then check fit and accessibility.
+        await page.goto(`${base}/chat.html`);
+        await page.fill("#input", "Hello");
+        await page.click("#send");
+        await page.locator(".msg.assistant .tools").waitFor({ timeout: 8000 }).catch(() => problems.push(`chat @ ${width}px ${scheme}: no answer shown`));
+        const chatText = await page.locator("#log").innerText();
+        if (!chatText.includes("one") || !chatText.includes("veryLongLine")) problems.push(`chat @ ${width}px ${scheme}: answer text missing`);
+        const wideChat = await sideways(page);
+        if (wideChat) problems.push(`chat @ ${width}px ${scheme}: ${wideChat}`);
+        for (const v of await axe(page)) problems.push(`chat @ ${width}px ${scheme}: ${v}`);
+        checks++;
         await ctx.close();
       }
     }

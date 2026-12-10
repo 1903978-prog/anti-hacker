@@ -30,6 +30,7 @@ import { loadCompliance } from "./aeos/compliance.js";
 import { loadRelationships } from "./health/relationships.js";
 import { previewDigest } from "./notify/daily.js";
 import { AVAILABILITY_NOTE as lenovoAvailability, STALE_AFTER_SECONDS as lenovoStale, matrix as lenovoMatrix, refreshNow as lenovoRefreshNow, summaryText as lenovoSummary } from "./lenovo/monitor.js";
+import { handleChat, type ChatFetch } from "./lenovo/chat.js";
 import { lenovoForHost, lenovoOverview, questionOverview, refreshPassive, runLenovoChecks, runQuestionTests, type LenovoFetch } from "./lenovo/check.js";
 
 export interface AppOptions {
@@ -42,6 +43,8 @@ export interface AppOptions {
   /** Lenovo check: environment and network caller (tests hand in fakes). */
   lenovoEnv?: Record<string, string | undefined>;
   lenovoFetch?: LenovoFetch;
+  /** Lenovo chat: network caller (tests hand in a fake). */
+  lenovoChatFetch?: ChatFetch;
   /** Per-app write-only tokens "app=token,..." (defaults to SECVAL_QUALITY_TOKENS). */
   qualityTokens?: string;
   /** AEOS compliance file (defaults to reports/aeos-compliance.json); tests hand in their own. */
@@ -357,6 +360,15 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
     const n = await lenovoRefreshNow(db, undefined, options.lenovoEnv ?? process.env, options.lenovoFetch);
     if (n === "busy") { res.status(409).json({ error: "A refresh is already running." }); return; }
     res.json({ generatedAt: new Date().toISOString(), probesRun: n, availability: "NOT MEASURED", availabilityNote: lenovoAvailability, staleAfterSeconds: lenovoStale, rows: lenovoMatrix(db) });
+  });
+
+  // Lenovo chat page: one streamed answer per request, gated by the policy engine, nothing stored (see lenovo/chat.ts).
+  const chatApprove = (target: string) => requestApproval(db, { actor: "lenovo-chat", target, mode: "passive" });
+  app.post("/api/lenovo/chat", rateLimit({ windowMs: 60_000, max: 20 }), (req, res) => {
+    void handleChat(req, res, options.lenovoEnv ?? process.env, { fetch: options.lenovoChatFetch, approve: chatApprove }).catch(() => {
+      if (!res.headersSent) res.status(500).json({ error: "The chat failed." });
+      else res.end();
+    });
   });
 
   app.get("/api/lenovo/summary", (req, res) => {
