@@ -121,8 +121,14 @@ async function refreshAllowlist() {
 
 el("addBtn").onclick = async () => {
   const domain = el("addDomain").value.trim();
-  if (!domain) return;
-  await api("/api/allowlist", { method: "POST", body: JSON.stringify({ domain }) });
+  if (!domain) { el("proofMsg").textContent = "Type a domain first (for example example.com)."; return; }
+  const { ok, status, body } = await api("/api/allowlist", { method: "POST", body: JSON.stringify({ domain }) });
+  if (!ok) {
+    // Keep what was typed so it can be fixed; say why it was refused (a 401 already shows the sign-in box).
+    if (status !== 401) el("proofMsg").textContent = "Could not add " + domain + ": " + (body.error || status);
+    return;
+  }
+  el("proofMsg").textContent = "Added " + domain + ". Press Get code to prove it is yours.";
   el("addDomain").value = "";
   refreshAllowlist();
   refreshAudit();
@@ -171,7 +177,7 @@ document.addEventListener("click", async (ev) => {
 el("scanBtn").onclick = () => runScan(el("scanUrl").value.trim());
 
 async function runScan(target) {
-  if (!target) return;
+  if (!target) { el("scanMsg").textContent = "Type the address of a site you own first."; return; }
   el("scanBtn").disabled = true;
   el("scanMsg").textContent = "Scanning " + target + "…";
   el("findings").innerHTML = "";
@@ -779,7 +785,7 @@ el("reportText").addEventListener("input", () => {
 
 el("reportBtn").onclick = async () => {
   const text = el("reportText").value;
-  if (!text.trim()) return;
+  if (!text.trim()) { el("reportMsg").textContent = "Paste a report first."; return; }
   const { ok, body } = await api("/api/dashboard/report", {
     method: "POST",
     body: JSON.stringify({ app: el("reportApp").value, text }),

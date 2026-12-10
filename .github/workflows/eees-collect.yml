@@ -59,7 +59,9 @@ jobs:
         run: if [ -f package-lock.json ]; then npm ci; fi
       - name: Collect repository evidence
         # Never fails the build: the evidence file records pass/fail per check.
-        run: node .eees-standard/scripts/eees/collect.mjs --app "${{ inputs.app }}" --run --audit --out eees-evidence.json || true
+        env:
+          EEES_APP: ${{ inputs.app }}   # passed as a variable, never pasted into the shell line
+        run: node .eees-standard/scripts/eees/collect.mjs --app "$EEES_APP" --run --audit --out eees-evidence.json || true
       - name: Summary
         run: |
           node -e 'const f=require("./eees-evidence.json");const r=Object.entries(f.checks).map(([k,v])=>`| ${k} | ${v.status} | ${String(v.note).replace(/\|/g,"/")} |`);console.log(["## EEES repository checks ("+f.app+" @ "+f.commit.slice(0,8)+")","","| Check | Result | Detail |","|---|---|---|",...r].join("\n"))' >> "$GITHUB_STEP_SUMMARY"

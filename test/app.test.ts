@@ -185,3 +185,15 @@ describe("speed and error handling", () => {
     expect(JSON.stringify(res.body)).not.toContain("scans");
   });
 });
+
+describe("bad requests are the caller's error, not a server fault", () => {
+  it("broken JSON answers 400 and an over-large body answers 413, never 500", async () => {
+    const a = createApp(openDb(":memory:"), { apiToken: "t" });
+    const auth = { authorization: "Bearer t" };
+    const bad = await request(a).post("/api/allowlist").set(auth).set("content-type", "application/json").send("{not json");
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toContain("JSON");
+    const big = await request(a).post("/api/allowlist").set(auth).set("content-type", "application/json").send(JSON.stringify({ domain: "x".repeat(40_000) }));
+    expect(big.status).toBe(413);
+  });
+});

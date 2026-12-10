@@ -494,6 +494,12 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
   // and never takes the server down.
   app.use((err: unknown, _req: Request, res: Response, next: (e?: unknown) => void) => {
     if (res.headersSent) return next(err);
+    // A request the caller got wrong (broken JSON, body too big) is their 4xx, not our 500.
+    const status = (err as { status?: unknown } | null)?.status;
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      res.status(status).json({ error: status === 413 ? "The request is too large." : "The request could not be read (is the JSON valid?)." });
+      return;
+    }
     // eslint-disable-next-line no-console
     console.error("secval: request failed:", err instanceof Error ? err.message : "unknown error");
     res.status(500).json({ error: "Something went wrong on the server." });
