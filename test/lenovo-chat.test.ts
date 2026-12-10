@@ -63,6 +63,25 @@ describe("lenovo chat", () => {
     expect((seen!.body.messages as { role: string }[])[0]!.role).toBe("system");
   });
 
+  it("logs in with the gateway bearer key alone, like compplan, and never echoes it", async () => {
+    let headers: Record<string, string> = {};
+    const f: ChatFetch = async (_u, init) => {
+      headers = init.headers;
+      return { status: 200, body: (async function* () { yield '{"message":{"content":"ok"},"done":true}\n'; })() };
+    };
+    const app = createApp(db(), { apiToken: "tok", lenovoEnv: { OLLAMA_BASE_URL: "https://lenovo.example.com", OLLAMA_AUTH_BEARER: "gw-secret-1" }, lenovoChatFetch: f });
+    const r = await request(app).post("/api/lenovo/chat").set(AUTH).send(MSGS).expect(200);
+    expect(headers.authorization).toBe("Bearer gw-secret-1");
+    expect(headers["CF-Access-Client-Id"]).toBeUndefined();
+    expect(r.text).not.toContain("gw-secret-1");
+  });
+
+  it("names the missing login when only the address is set", async () => {
+    const app = createApp(db(), { apiToken: "tok", lenovoEnv: { OLLAMA_BASE_URL: "https://lenovo.example.com" }, lenovoChatFetch: ndjson([]) });
+    const r = await request(app).post("/api/lenovo/chat").set(AUTH).send(MSGS).expect(503);
+    expect(r.body.error).toContain("OLLAMA_AUTH_BEARER");
+  });
+
   it("fails closed: unproven host or kill switch means nothing is sent", async () => {
     let called = false;
     const f: ChatFetch = async () => { called = true; return { status: 200, body: null }; };

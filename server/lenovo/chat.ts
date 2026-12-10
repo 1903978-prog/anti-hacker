@@ -7,7 +7,7 @@
  *  - Hard caps: messages, characters, answer length and run time. Exceeding one stops the answer.
  *  - Nothing is stored here: the conversation lives only in the browser tab. The audit trail
  *    (written by the policy gate) records the fact of the request, never the text.
- *  - Secrets are only read from secval's own environment and are never returned or logged.
+ *  - Login to the gateway: `OLLAMA_AUTH_BEARER` (as compplan) and/or the Cloudflare pair. Secrets are only read from secval's own environment and are never returned or logged.
  */
 import type { Request, Response } from "express";
 
@@ -92,7 +92,9 @@ export async function handleChat(
   const base = (env.OLLAMA_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const cid = env.OLLAMA_CF_ACCESS_CLIENT_ID ?? "";
   const secret = env.OLLAMA_CF_ACCESS_CLIENT_SECRET ?? "";
-  const missing = [!base && "OLLAMA_BASE_URL", !cid && "OLLAMA_CF_ACCESS_CLIENT_ID", !secret && "OLLAMA_CF_ACCESS_CLIENT_SECRET"].filter(Boolean);
+  const bearer = env.OLLAMA_AUTH_BEARER ?? ""; // the gateway password compplan uses (Tailscale Funnel gateway)
+  const hasCf = Boolean(cid && secret);
+  const missing = [!base && "OLLAMA_BASE_URL", !bearer && !hasCf && "OLLAMA_AUTH_BEARER"].filter(Boolean);
   if (missing.length || !base.startsWith("https://")) {
     res.status(503).json({ error: missing.length ? `The Lenovo is not set up in secval (missing: ${missing.join(", ")}).` : "OLLAMA_BASE_URL must start with https://." });
     return;
@@ -125,7 +127,11 @@ export async function handleChat(
     const f = deps.fetch ?? realFetch;
     const r = await f(base + "/api/chat", {
       method: "POST",
-      headers: { "content-type": "application/json", "CF-Access-Client-Id": cid, "CF-Access-Client-Secret": secret },
+      headers: {
+        "content-type": "application/json",
+        ...(hasCf ? { "CF-Access-Client-Id": cid, "CF-Access-Client-Secret": secret } : {}),
+        ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+      },
       body: JSON.stringify({
         model: CHAT_MODEL,
         stream: true,
