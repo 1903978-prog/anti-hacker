@@ -3,6 +3,8 @@ import request from "supertest";
 import { openDb } from "../server/db.js";
 import { seedAllowlist, markProven, addDomain } from "../server/ownership/allowlist.js";
 import { createApp } from "../server/app.js";
+import { requestOwnerEndpointApproval } from "../server/governance/policy.js";
+import { engage } from "../server/governance/killswitch.js";
 import { CHAT_LIMITS, CHAT_MODEL, parseMessages, type ChatFetch } from "../server/lenovo/chat.js";
 
 const ENV = {
@@ -82,13 +84,30 @@ describe("lenovo chat", () => {
     expect(r.body.error).toContain("OLLAMA_AUTH_BEARER");
   });
 
-  it("fails closed: unproven host or kill switch means nothing is sent", async () => {
+  it("works without an ownership proof for the owner-configured Lenovo, and logs it", async () => {
+    const d = db(false);
+    const app = createApp(d, { apiToken: "tok", lenovoEnv: ENV, lenovoChatFetch: ndjson([{ message: { content: "ok" } }, { done: true }]) });
+    await request(app).post("/api/lenovo/chat").set(AUTH).send(MSGS).expect(200);
+    const row = d.prepare("SELECT decision, reason FROM audit_log WHERE actor = 'lenovo-chat' ORDER BY id DESC LIMIT 1").get() as { decision: string; reason: string };
+    expect(row).toEqual({ decision: "allow", reason: "owner-configured endpoint" });
+  });
+
+  it("fails closed: kill switch engaged means nothing is sent", async () => {
     let called = false;
     const f: ChatFetch = async () => { called = true; return { status: 200, body: null }; };
-    const app = createApp(db(false), { apiToken: "tok", lenovoEnv: ENV, lenovoChatFetch: f });
+    const d = db();
+    engage(d, "test", "test");
+    const app = createApp(d, { apiToken: "tok", lenovoEnv: ENV, lenovoChatFetch: f });
     const r = await request(app).post("/api/lenovo/chat").set(AUTH).send(MSGS).expect(403);
     expect(r.body.error).toContain("policy refused");
     expect(called).toBe(false);
+  });
+
+  it("the owner-endpoint gate refuses any other host and cannot be used for scans", () => {
+    const d = db();
+    expect(requestOwnerEndpointApproval(d, { actor: "t", target: "evil.example.com", ownerEndpointHost: "lenovo.example.com" }).allowed).toBe(false);
+    expect(requestOwnerEndpointApproval(d, { actor: "t", target: "lenovo.example.com", ownerEndpointHost: "" }).allowed).toBe(false);
+    expect(requestOwnerEndpointApproval(d, { actor: "t", target: "lenovo.example.com", ownerEndpointHost: "lenovo.example.com" }).allowed).toBe(true);
   });
 
   it("says plainly when the Lenovo is not set up, and sends nothing", async () => {

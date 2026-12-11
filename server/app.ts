@@ -15,7 +15,7 @@ import {
 import { createChallenge, verifyOwnership, type ProofMethod } from "./ownership/proof.js";
 import { appendAudit, listAudit } from "./audit/log.js";
 import { engage, isEngaged, release } from "./governance/killswitch.js";
-import { requestApproval, type ScanMode } from "./governance/policy.js";
+import { requestApproval, requestOwnerEndpointApproval, type ScanMode } from "./governance/policy.js";
 import { getFindings, listScans, runPassiveScan } from "./scan/passive.js";
 import { runActiveScan } from "./scan/active.js";
 import { checkReport } from "./scan/catalogue.js";
@@ -363,7 +363,12 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
   });
 
   // Lenovo chat page: one streamed answer per request, gated by the policy engine, nothing stored (see lenovo/chat.ts).
-  const chatApprove = (target: string) => requestApproval(db, { actor: "lenovo-chat", target, mode: "passive" });
+  // The Lenovo gateway is the owner's own endpoint from the server settings (OLLAMA_BASE_URL); a ts.net address cannot be proven by DNS or token file.
+  const chatApprove = (target: string) => {
+    let declared = "";
+    try { declared = new URL((options.lenovoEnv ?? process.env).OLLAMA_BASE_URL ?? "").hostname; } catch { /* denied below */ }
+    return requestOwnerEndpointApproval(db, { actor: "lenovo-chat", target, ownerEndpointHost: declared });
+  };
   app.post("/api/lenovo/chat", rateLimit({ windowMs: 60_000, max: 20 }), (req, res) => {
     void handleChat(req, res, options.lenovoEnv ?? process.env, { fetch: options.lenovoChatFetch, approve: chatApprove }).catch(() => {
       if (!res.headersSent) res.status(500).json({ error: "The chat failed." });
