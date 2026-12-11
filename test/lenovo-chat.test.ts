@@ -166,3 +166,15 @@ describe("lenovo chat", () => {
     await request(app).post("/api/lenovo/chat").set(AUTH).send(MSGS).expect(429);
   });
 });
+
+describe("Lenovo error reason", () => {
+  it("shows a short reason from the Lenovo on a 404 and hides secrets", async () => {
+    const body = (async function* () { yield JSON.stringify({ error: "model 'qwen3:8b' not found, gw-secret-1" }); })();
+    const app = createApp(db(), { apiToken: "tok", lenovoEnv: { OLLAMA_BASE_URL: "https://lenovo.example.com", OLLAMA_AUTH_BEARER: "gw-secret-1" }, lenovoChatFetch: async () => ({ status: 404, body }) });
+    const r = await request(app).post("/api/lenovo/chat").set(AUTH).send(MSGS).expect(200);
+    const err = String(parse(r.text)[0]!.error);
+    expect(err).toContain("HTTP 404");
+    expect(err).toContain("not found");
+    expect(err).not.toContain("gw-secret-1");
+  });
+});

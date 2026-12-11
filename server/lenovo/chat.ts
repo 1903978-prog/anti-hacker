@@ -45,6 +45,24 @@ export interface ChatDeps {
   approve?: (target: string) => { allowed: boolean; reason: string };
 }
 
+/** A short, secret-free reason from the Lenovo's own error body (for example "model not found"), so a 404 is diagnosable. */
+async function errorReason(body: ChatFetchResult["body"], secrets: string[]): Promise<string> {
+  if (!body) return "";
+  try {
+    const dec = new TextDecoder();
+    let text = "";
+    for await (const c of body) {
+      text += typeof c === "string" ? c : dec.decode(c, { stream: true });
+      if (text.length > 600) break;
+    }
+    for (const sec of secrets) if (sec && sec.length >= 6) text = text.split(sec).join("[hidden]");
+    let reason = text;
+    try { const j = JSON.parse(text) as { error?: unknown }; if (typeof j.error === "string") reason = j.error; } catch { /* not JSON */ }
+    reason = reason.replace(/<[^>]*>/g, " ").split("").map((ch) => (ch.charCodeAt(0) < 32 ? " " : ch)).join("").replace(/\s+/g, " ").trim().slice(0, 160);
+    return reason ? ` (${reason})` : "";
+  } catch { return ""; }
+}
+
 const realFetch: ChatFetch = async (url, init) => {
   const r = await fetch(url, { ...init, redirect: "manual" });
   return { status: r.status, body: r.body as unknown as AsyncIterable<Uint8Array> | null };
@@ -143,7 +161,8 @@ export async function handleChat(
       signal: ctl.signal,
     });
     if (r.status !== 200 || !r.body) {
-      line(res, { error: r.status === 403 || r.status === 401 ? "The Lenovo refused the connection (token or tunnel)." : `The Lenovo answered HTTP ${r.status}.` });
+      if (r.status === 403 || r.status === 401) { line(res, { error: "The Lenovo refused the connection (token or tunnel)." }); return; }
+      line(res, { error: `The Lenovo answered HTTP ${r.status}${await errorReason(r.body, [bearer, secret])}.` });
       return;
     }
     const dec = new TextDecoder();
