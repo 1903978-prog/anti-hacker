@@ -145,7 +145,10 @@ describe("open atoms over the last 72 hours", () => {
 describe("copy table and Claude Code prompt", () => {
   const ctx: { module: { exports: Record<string, (app: unknown) => string> } } = { module: { exports: {} } };
   runInNewContext(readFileSync(new URL("../public/deliveryExtras.js", import.meta.url), "utf8"), ctx);
-  const { tableText, promptText } = ctx.module.exports;
+  const { tableText, promptText, escH } = ctx.module.exports;
+  it("escapes all five HTML characters, quotes included", () => {
+    expect(escH!("<a href='x' b=\"y\">&</a>" as never)).toBe("&lt;a href=&#39;x&#39; b=&quot;y&quot;&gt;&amp;&lt;/a&gt;");
+  });
   const app = { ...parseLedger("compplan", SAMPLE), branch: "integration" };
 
   it("copies every atom as a plain-text table", () => {

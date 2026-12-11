@@ -8,7 +8,7 @@
 // Kept in its own file so the main page script is untouched. Read only.
 (() => {
   const $ = (id) => document.getElementById(id);
-  const escH = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const escH = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const STAGES = [["implemented", "Implemented"], ["tested", "Tested"], ["merged", "Merged"], ["deployed", "Deployed"], ["live_checked", "Live checked"]];
   const ICON = { yes: "✅", no: "❌", parked: "⏸️", unknown: "❓" };
   const WORD = { yes: "done", no: "not done", parked: "parked", unknown: "unknown" };
@@ -195,5 +195,5 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
     else wire();
   }
-  if (typeof module !== "undefined") module.exports = { tableText, promptText };
+  if (typeof module !== "undefined") module.exports = { tableText, promptText, escH };
 })();
