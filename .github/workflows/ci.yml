@@ -28,6 +28,16 @@ jobs:
   check:
     runs-on: ubuntu-24.04 # pinned: ubuntu-latest moved to 26.04, which Playwright cannot install on
     timeout-minutes: 15
+    # A throwaway Postgres so the real-database tests (test/dbarch.test.ts) run in CI instead of being skipped.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pgpw
+          POSTGRES_DB: scratch
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,8 +49,12 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
+      - name: Load the scratch database schema
+        run: PGPASSWORD=pgpw psql -h localhost -U postgres -d scratch -q -f test/fixtures/dbarch-schema.sql
       - name: Tests
         run: npm test
+        env:
+          SECVAL_TEST_PG_URL: postgres://postgres:pgpw@localhost:5432/scratch
       - name: Install Chromium for the page check
         run: npx playwright install --with-deps chromium
       - name: Page check (no sideways scroll, no axe-core violations)
