@@ -70,10 +70,10 @@ Node + Express 5 (React client later), better-sqlite3, zod, TypeScript (tsx to r
 - This repo is public, so Actions minutes are free.
 - CI runs on pull requests, on the push to `integration` (Render waits for it) and on manual dispatch. Nothing runs on push to `claude/**` or other session branches.
 - Every workflow has a `concurrency` group with `cancel-in-progress: true`; docs-only changes skip CI (`paths-ignore`).
-- Live checks: once a night and once after a deploy, never on every push. `keep-awake.yml` (Render keep-awake ping, never fails) is the one exception; leave it.
+- Live checks run only on demand, never on every push; no nightly live-check exists (Livio, 11 Dec 2026). `keep-awake.yml` (Render keep-awake ping, never fails) is the one exception; leave it.
 - Render deploys SecVal; there is no "Deploy to Fly" workflow here.
 - Never re-run a failed workflow to "see if it passes": reproduce it locally, fix the cause or remove the check.
-- Only a nightly production live-check failure may email Livio (one summary, sent by the app). GitHub's own failure emails are his account setting (GitHub → Settings → Notifications → Actions).
+- The only email secval sends Livio is the weekly scan alert (Monday 08:00 Paris, sent by the app, only when a NEW weakness is found; Livio, 11 Dec 2026). No daily digest, no other mail. GitHub's own failure emails are his account setting (GitHub → Settings → Notifications → Actions).
 
 <!-- AEOS:BEGIN -->
 ## EENDIGO AEOS (v1.0.0) — Secval
