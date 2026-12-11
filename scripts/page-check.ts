@@ -169,6 +169,16 @@ async function main(): Promise<void> {
             checks++;
           }
         }
+        // Buttons must answer, not stay silent: empty Add / Scan / Save scores each say what is missing.
+        await page.goto(`${base}/#scans`);
+        await page.locator('section[data-panel="scans"]').waitFor({ state: "visible" });
+        for (const [btn, msg, text] of [["#addBtn", "#proofMsg", "Type a domain"], ["#scanBtn", "#scanMsg", "Type the address"]] as const) {
+          await page.click(btn);
+          if (!(await page.locator(msg).innerText()).includes(text)) problems.push(`${btn} @ ${width}px ${scheme}: silent on empty input`);
+        }
+        await page.goto(`${base}/#health`);
+        await page.click("#reportBtn");
+        if (!(await page.locator("#reportMsg").innerText()).includes("Paste a report")) problems.push(`#reportBtn @ ${width}px ${scheme}: silent on empty input`);
         // Lenovo chat page: send a message, wait for the streamed answer, then check fit and accessibility.
         await page.goto(`${base}/chat.html`);
         await page.fill("#input", "Hello");
