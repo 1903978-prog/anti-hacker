@@ -119,6 +119,30 @@ export function requestApproval(db: DB, req: ScanRequest): Decision {
   }
 }
 
+/**
+ * Narrow gate for the ONE endpoint the owner configured in the server settings (the Lenovo gateway
+ * behind chat). It is not a scan target and cannot be used for scanning: passive only, never
+ * reaches any other host, and ownership of it is the owner's own server setting (a ts.net address
+ * has no DNS or token-file proof). It still obeys the kill switch and is written to the audit trail.
+ * Fail-closed: anything unexpected denies.
+ */
+export function requestOwnerEndpointApproval(
+  db: DB,
+  req: { actor: string; target: string; ownerEndpointHost: string },
+): Decision {
+  try {
+    if (isEngaged(db)) return denied(db, { actor: req.actor, target: req.target, mode: "passive" }, "kill switch is engaged");
+    const host = toHostname(req.target);
+    const declared = toHostname(req.ownerEndpointHost);
+    if (!host || !declared) return denied(db, { actor: req.actor, target: req.target, mode: "passive" }, "target is not a valid host");
+    if (host !== declared) return denied(db, { actor: req.actor, target: host, mode: "passive" }, "target is not the owner-configured endpoint", host);
+    appendAudit(db, { actor: req.actor, action: "scan.approve", target: host, mode: "passive", decision: "allow", reason: "owner-configured endpoint" });
+    return { allowed: true, reason: "owner-configured endpoint", host };
+  } catch {
+    return { allowed: false, reason: "policy engine error (failed closed)" };
+  }
+}
+
 function denied(db: DB, req: ScanRequest, reason: string, host?: string): Decision {
   appendAudit(db, {
     actor: req.actor,
