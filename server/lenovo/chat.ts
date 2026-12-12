@@ -168,25 +168,32 @@ export async function handleChat(
     const dec = new TextDecoder();
     let buf = "";
     let chars = 0;
+    // Passes one JSON object from the Lenovo on to the browser. True = the answer is over.
+    const take = (raw: string): boolean => {
+      let j: { message?: { content?: unknown }; done?: boolean; error?: unknown };
+      try { j = JSON.parse(raw); } catch { return false; }
+      if (j.error) { line(res, { error: "The Lenovo reported a problem." }); return true; }
+      const t = typeof j.message?.content === "string" ? j.message.content : "";
+      if (t) {
+        chars += t.length;
+        if (chars > CHAT_LIMITS.maxAnswerChars) { line(res, { t: "", done: true, truncated: true }); return true; }
+        line(res, { t });
+      }
+      if (j.done) { line(res, { done: true }); return true; }
+      return false;
+    };
     for await (const chunk of r.body) {
       buf += typeof chunk === "string" ? chunk : dec.decode(chunk, { stream: true });
       let nl: number;
       while ((nl = buf.indexOf("\n")) >= 0) {
         const raw = buf.slice(0, nl).trim();
         buf = buf.slice(nl + 1);
-        if (!raw) continue;
-        let j: { message?: { content?: unknown }; done?: boolean; error?: unknown };
-        try { j = JSON.parse(raw); } catch { continue; }
-        if (j.error) { line(res, { error: "The Lenovo reported a problem." }); return; }
-        const t = typeof j.message?.content === "string" ? j.message.content : "";
-        if (t) {
-          chars += t.length;
-          if (chars > CHAT_LIMITS.maxAnswerChars) { line(res, { t: "", done: true, truncated: true }); return; }
-          line(res, { t });
-        }
-        if (j.done) { line(res, { done: true }); return; }
+        if (raw && take(raw)) return;
       }
     }
+    // The gateway can send the whole answer as one object with no line break after it.
+    const rest = (buf + dec.decode()).trim();
+    if (rest && take(rest)) return;
     line(res, { done: true });
   } catch {
     if (!res.writableEnded) line(res, { error: ctl.signal.aborted ? "Stopped (too slow or cancelled)." : "No answer from the Lenovo (tunnel down or too slow)." });
