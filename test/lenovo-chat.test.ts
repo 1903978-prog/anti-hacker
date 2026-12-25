@@ -48,6 +48,28 @@ describe("lenovo chat", () => {
     expect(parse(r.text)).toEqual([{ t: "Hel" }, { t: "lo" }, { done: true }]);
   });
 
+  // The Lenovo gateway turns streaming off: the whole answer arrives as one JSON object with no line break.
+  const whole = (text: string): ChatFetch => async () => ({
+    status: 200,
+    body: (async function* () {
+      const bytes = new TextEncoder().encode(text);
+      yield bytes.slice(0, bytes.length - 6); // cut mid-reply, inside the emoji
+      yield bytes.slice(bytes.length - 6);
+    })(),
+  });
+  const ask = async (f: ChatFetch) => {
+    const app = createApp(db(), { apiToken: "tok", lenovoEnv: ENV, lenovoChatFetch: f });
+    return parse((await request(app).post("/api/lenovo/chat").set(AUTH).send(MSGS).expect(200)).text);
+  };
+
+  it("shows the answer when it arrives in one block without a line break", async () => {
+    expect(await ask(whole('{"done":true,"message":{"content":"Hello! 😊"}}'))).toEqual([{ t: "Hello! 😊" }, { done: true }]);
+  });
+
+  it("reports an error that arrives without a line break", async () => {
+    expect(await ask(whole('{"error":"out of memory"}'))).toEqual([{ error: "The Lenovo reported a problem." }]);
+  });
+
   it("always asks for qwen3:8b with keep_alive, whatever the browser sends, and sends the secret only as a header", async () => {
     let seen: { url: string; headers: Record<string, string>; body: Record<string, unknown> } | null = null;
     const f: ChatFetch = async (url, init) => {
