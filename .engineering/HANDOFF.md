@@ -3,6 +3,8 @@
 2. Compare the checkpoint SHA with `git log -1`.
 3. Continue with the checkpoint's "Next task". Do not restart a broad audit.
 
+Update 11 Dec 2026 (manual, docs only): integration head was 40e5c79 with #83-#89 merged; #90 (chat whole-reply fix) open; the 04 Dec next-task list is done or superseded (#78 merged as c1b65ba). Next: merge #90 on Livio's word, verify one real Lenovo chat answer in production (NOT verified), Livio runs branch cleanup. See BACKLOG T-SECVAL-4 and BLOCKERS.
+
 Overwritten by `aeos.py checkpoint`:
 
 <!-- CHECKPOINT:BEGIN -->

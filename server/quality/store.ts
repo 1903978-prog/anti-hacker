@@ -11,6 +11,8 @@ export function validateRefresh(
   sub: RefreshSubmission,
   policy: QualityPolicy = DEFAULT_POLICY,
   now: Date = new Date(),
+  /** Who authenticated, set by the server. The client's `initiator` is never used as the audit actor. */
+  principal = "operator",
 ): QualityResult {
   const spec = getSpec(sub.dataset);
   const baseline = loadBaseline(db, sub.dataset);
@@ -69,13 +71,13 @@ export function validateRefresh(
   insert();
 
   appendAudit(db, {
-    actor: sub.initiator,
+    actor: principal,
     action: "data-quality-validation",
     target: sub.dataset,
     mode: sub.kind,
     decision: "info",
     reason: `${result.outcome} ${result.status}${result.score === null ? "" : ` ${result.score}`}`,
-    detail: { jobId: sub.jobId, app: sub.app, critical: result.critical, coverage: result.coverage, policy: result.policyVersion },
+    detail: { jobId: sub.jobId, app: sub.app, claimedInitiator: sub.initiator.slice(0, 200), critical: result.critical, coverage: result.coverage, policy: result.policyVersion },
   });
   return result;
 }
