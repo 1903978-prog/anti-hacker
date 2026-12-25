@@ -122,7 +122,8 @@
         credentials: "same-origin",
         cache: "no-store",
         signal: ctl.signal,
-        body: JSON.stringify({ messages: msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content })) }),
+        // Error notices ("Could not reach secval.") are for the reader only: never send them back to the model as its own words.
+        body: JSON.stringify({ messages: msgs.slice(0, -1).filter((m) => !m.error).map((m) => ({ role: m.role, content: m.content })) }),
       });
       if (r.status === 401) { signin.hidden = false; msgs.pop(); return; }
       if (!r.ok) {
@@ -151,8 +152,11 @@
           if (j.error) { reply.error = !reply.content; reply.content += (reply.content ? "\n\n" : "") + j.error; }
         }
       }
+      // The stream ended cleanly but carried no text: say so instead of silently dropping the reply.
+      if (!reply.content) { reply.error = true; reply.content = "The Lenovo sent no answer. Try again."; }
     } catch (e) {
       if (e && e.name === "AbortError") { if (!reply.content) msgs.pop(); }
+      else if (reply.content && !reply.error) reply.content += "\n\n(connection lost: answer may be incomplete)";
       else { reply.error = true; reply.content = reply.content || "Could not reach secval."; }
     } finally {
       ctl = null;
