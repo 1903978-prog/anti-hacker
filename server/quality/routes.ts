@@ -62,7 +62,8 @@ export function qualityRoutes(app: Express, db: DB): void {
       res.status(409).json({ error: "this jobId was already validated" });
       return;
     }
-    res.json(validateRefresh(db, parsed.data, policy));
+    // The audit actor is the authenticated principal, never the client-supplied initiator.
+    res.json(validateRefresh(db, parsed.data, policy, new Date(), only ? `app-token:${only}` : "operator"));
   });
 
   app.get("/api/quality/summary", (req, res) => {

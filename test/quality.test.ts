@@ -359,6 +359,31 @@ describe("per-app quality keys", () => {
   });
 });
 
+describe("audit actor comes from the authenticated principal", () => {
+  const KEY = "k".repeat(30);
+  const actorsFor = (db: ReturnType<typeof freshDb>, job: string) =>
+    (db.prepare(`SELECT actor, detail FROM audit_log WHERE action = 'data-quality-validation' AND detail LIKE ?`).all(`%${job}%`) as Array<{ actor: string; detail: string }>);
+
+  it("ignores a forged initiator for an app token", async () => {
+    const db = freshDb();
+    const app = createApp(db, { apiToken: "main-token", qualityTokens: `10bonds=${KEY}` });
+    const body = sub({ jobId: "forge-1", app: "10bonds", dataset: "10bonds.unknown", initiator: "owner" });
+    expect((await request(app).post("/api/quality/validate").set({ authorization: `Bearer ${KEY}` }).send(body)).status).toBe(200);
+    const rows2 = actorsFor(db, "forge-1");
+    expect(rows2).toHaveLength(1);
+    expect(rows2[0]!.actor).toBe("app-token:10bonds");
+    expect(rows2[0]!.actor).not.toBe("owner");
+  });
+
+  it("uses the operator identity for the main token, not the client value", async () => {
+    const db = freshDb();
+    const app = createApp(db, { apiToken: "main-token" });
+    const body = sub({ jobId: "forge-2", initiator: "someone-else" });
+    expect((await request(app).post("/api/quality/validate").set({ authorization: "Bearer main-token" }).send(body)).status).toBe(200);
+    expect(actorsFor(db, "forge-2")[0]!.actor).toBe("operator");
+  });
+});
+
 describe("lm-op-model dataset specs", () => {
   const quote = (i: number) => ({
     isin: `DE000A${String(i).padStart(5, "0")}0`, price: 98.5 + (i % 5), price_source: "Börse Frankfurt",
