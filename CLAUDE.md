@@ -80,3 +80,8 @@ Node + Express 5 (React client later), better-sqlite3, zod, TypeScript (tsx to r
 Read and follow `EENDIGO_AEOS.md` (canonical, do not edit here) and `.engineering/aeos.config.json` at the start of every session in this repo; state lives in `.engineering/`. Everything above this block stays in force; where it is stricter, it wins. AEOS adds: one business-decision round, checkpoints, no production action without separate written approval.
 @EENDIGO_AEOS.md
 <!-- AEOS:END -->
+
+## Backups go only to OneDrive (Livio, 29 Dec 2026, permanent; wins over any older rule or doc)
+- Every backup of this repo's code and data goes to OneDrive, folder `CLAUDE WEEKLY B-UP`. Dropbox is discontinued.
+- Never add a Dropbox upload, secret or restore step. Older Dropbox code, workflows and docs are obsolete: move them to OneDrive, do not extend them.
+- Before switching an old backup off, check that the OneDrive copy covers it. Never delete existing backup files because of this rule.
