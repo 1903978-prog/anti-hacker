@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { openDb } from "../server/db.js";
 import { createApp } from "../server/app.js";
+import { failedAuthLimiter } from "../server/middleware.js";
 
 const TOKEN = "test-token-123";
 const auth = { authorization: `Bearer ${TOKEN}` };
@@ -157,6 +158,34 @@ describe("control-plane hardening", () => {
     expect((await request(a).get("/api/allowlist").set({ authorization: "Bearer guess" })).status).toBe(429);
     expect((await request(a).post("/api/session").send({ token: TOKEN })).status).toBe(200);
     expect((await request(a).get("/api/allowlist").set(auth)).status).toBe(200);
+  });
+
+  it("one client's wrong-token flood does not lock out a different client (per-address failed-auth limit)", async () => {
+    const a = app();
+    const hop = "10.0.0.9";
+    const xff = (ip: string) => `${ip}, ${hop}`;
+    for (let i = 0; i < 10; i++) {
+      expect((await request(a).post("/api/session").set("X-Forwarded-For", xff("198.51.100.7")).send({ token: "guess" + i })).status).toBe(401);
+    }
+    // the flooding client is slowed down ...
+    expect((await request(a).post("/api/session").set("X-Forwarded-For", xff("198.51.100.7")).send({ token: "more" })).status).toBe(429);
+    // ... a different client who mistypes still gets a plain 401, not 429
+    expect((await request(a).post("/api/session").set("X-Forwarded-For", xff("198.51.100.8")).send({ token: "typo" })).status).toBe(401);
+    expect((await request(a).get("/api/allowlist").set({ authorization: "Bearer typo" }).set("X-Forwarded-For", xff("198.51.100.8"))).status).toBe(401);
+    // and the correct token passes for the other client, and for the flooder too
+    expect((await request(a).get("/api/allowlist").set(auth).set("X-Forwarded-For", xff("198.51.100.8"))).status).toBe(200);
+    expect((await request(a).post("/api/session").set("X-Forwarded-For", xff("198.51.100.7")).send({ token: TOKEN })).status).toBe(200);
+  });
+
+  it("failed-auth limiter memory is bounded and expires windows", () => {
+    const l = failedAuthLimiter({ windowMs: 1000, max: 2 }, 5);
+    for (let i = 0; i < 50; i++) l.fail("ip" + i, 0);
+    expect(l.size()).toBeLessThanOrEqual(5);
+    l.fail("x", 0);
+    l.fail("x", 0);
+    expect(l.blocked("x", 10)).toBe(true);
+    expect(l.blocked("x", 1000)).toBe(false);
+    expect(l.blocked("never-seen", 10)).toBe(false);
   });
 
   it("fails closed when no token is configured", async () => {
