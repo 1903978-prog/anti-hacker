@@ -31,7 +31,7 @@ function provenDb() {
   const db = openDb(":memory:");
   seedAllowlist(db);
   addDomain(db, "lenovo.example.com", "test", "test gateway");
-  for (const h of ["compplan.onrender.com", "nexus-eendigo.fly.dev", "lm-op-model.fly.dev", "lenovo.example.com"]) markProven(db, h, "dns", "test");
+  for (const h of ["compplan.onrender.com", "nexus-eendigo.fly.dev", "lm-op-model.fly.dev", "lenovo.example.com"]) markProven(db, h, "dns-txt", "test");
   return db;
 }
 

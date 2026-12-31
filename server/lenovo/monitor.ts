@@ -350,8 +350,10 @@ export async function applyAlerts(db: DB, ts: string, samples: Sample[], deps: A
       const wasMailed = lastCriticalMail(db, s.app, s.level);
       if (wasMailed) emailed = await mail(`secval: Lenovo recovered - ${label}`, `${label} is healthy again (${RECOVER_AFTER} good checks in a row).\n\nLast reading (${ts.slice(0, 16).replace("T", " ")} UTC): ${s.detail}`, deps);
     }
-    db.prepare(`INSERT INTO lenovo_alerts (ts, app, level, state, detail, emailed) VALUES (?, ?, ?, ?, ?, ?)`).run(ts, s.app, s.level, transition, s.detail.slice(0, 300), emailed ? 1 : 0);
-    appendAudit(db, { actor: "lenovo-monitor", action: `lenovo.${transition}`, target: s.app, decision: "allow", reason: `${label}: ${s.detail.slice(0, 200)}` });
+    db.transaction(() => {
+      db.prepare(`INSERT INTO lenovo_alerts (ts, app, level, state, detail, emailed) VALUES (?, ?, ?, ?, ?, ?)`).run(ts, s.app, s.level, transition, s.detail.slice(0, 300), emailed ? 1 : 0);
+      appendAudit(db, { actor: "lenovo-monitor", action: `lenovo.${transition}`, target: s.app, decision: "allow", reason: `${label}: ${s.detail.slice(0, 200)}` });
+    })();
   }
   return out;
 }

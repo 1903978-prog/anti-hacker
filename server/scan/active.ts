@@ -91,17 +91,20 @@ export async function runActiveScan(
   const scanId = randomUUID();
   const startedAt = new Date().toISOString();
 
-  db.prepare(
-    `INSERT INTO scans (id, target, mode, status, started_at) VALUES (?, ?, 'active', 'running', ?)`,
-  ).run(scanId, host, startedAt);
-  appendAudit(db, {
-    actor: req.actor,
-    action: "scan.start",
-    target: host,
-    mode: "active",
-    decision: "info",
-    detail: { scanId },
-  });
+  // One transaction: a running scan row never exists without its scan.start audit row.
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO scans (id, target, mode, status, started_at) VALUES (?, ?, 'active', 'running', ?)`,
+    ).run(scanId, host, startedAt);
+    appendAudit(db, {
+      actor: req.actor,
+      action: "scan.start",
+      target: host,
+      mode: "active",
+      decision: "info",
+      detail: { scanId },
+    });
+  })();
 
   const httpProbe = deps.httpProbe ?? realHttp;
   const tlsProbe = deps.tlsProbe ?? realTls;
@@ -249,34 +252,35 @@ export async function runActiveScan(
     db.prepare(
       `UPDATE scans SET status = 'completed', finished_at = ?, findings_count = ? WHERE id = ?`,
     ).run(finishedAt, kept.length, scanId);
+    appendAudit(db, {
+      actor: req.actor,
+      action: "scan.complete",
+      target: host,
+      mode: "active",
+      decision: "info",
+      detail: { scanId, findings: kept.length, requests: sent },
+    });
   });
   tx();
-
-  appendAudit(db, {
-    actor: req.actor,
-    action: "scan.complete",
-    target: host,
-    mode: "active",
-    decision: "info",
-    detail: { scanId, findings: kept.length, requests: sent },
-  });
 
   return { scanId, status: "completed", host, findings: kept };
 }
 
 function abort(db: DB, scanId: string, actor: string, host: string, reason: string): ScanResult {
-  db.prepare(`UPDATE scans SET status = 'aborted', finished_at = ? WHERE id = ?`).run(
-    new Date().toISOString(),
-    scanId,
-  );
-  appendAudit(db, {
-    actor,
-    action: "scan.abort",
-    target: host,
-    mode: "active",
-    decision: "deny",
-    reason,
-    detail: { scanId },
-  });
+  db.transaction(() => {
+    db.prepare(`UPDATE scans SET status = 'aborted', finished_at = ? WHERE id = ?`).run(
+      new Date().toISOString(),
+      scanId,
+    );
+    appendAudit(db, {
+      actor,
+      action: "scan.abort",
+      target: host,
+      mode: "active",
+      decision: "deny",
+      reason,
+      detail: { scanId },
+    });
+  })();
   return { scanId, status: "aborted", reason, host, findings: [] };
 }

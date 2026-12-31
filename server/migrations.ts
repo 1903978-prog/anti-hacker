@@ -307,6 +307,49 @@ export const MIGRATIONS: Migration[] = [
       BEGIN SELECT RAISE(ABORT, 'audit_anchors is append-only'); END;
     `,
   },
+  {
+    // Consistency pass (S7, 31 Dec 2026). Additive triggers only (no table is rebuilt, audit
+    // tables untouched); they guard new writes and leave stored rows as they are.
+    //  - a health score / infra fact must carry the same host as its report;
+    //  - stored dates are ISO 8601 (YYYY-MM-DDTHH:MM:SS...);
+    //  - allowlist.ownership_method is a closed list. (audit_log.mode is NOT: it is free text in
+    //    practice - scan mode, 'info' from the sweep, the quality run kind.)
+    version: 12,
+    name: "consistency pass: report host ties, ISO dates, ownership method list",
+    sql: [
+      rule(
+        "health_scores",
+        "host_matches_report",
+        "EXISTS (SELECT 1 FROM health_reports r WHERE r.id = NEW.report_id AND r.host = NEW.host)",
+        "health_scores.host must match its report host",
+      ),
+      rule(
+        "health_infra",
+        "host_matches_report",
+        "EXISTS (SELECT 1 FROM health_reports r WHERE r.id = NEW.report_id AND r.host = NEW.host)",
+        "health_infra.host must match its report host",
+      ),
+      rule("allowlist", "method", "NEW.ownership_method IS NULL OR NEW.ownership_method IN ('dns-txt', 'token-file')", "allowlist.ownership_method must be dns-txt or token-file"),
+      ...(
+        [
+          ["audit_log", "ts"],
+          ["scans", "started_at"],
+          ["findings", "created_at"],
+          ["health_reports", "created_at"],
+          ["health_scores", "created_at"],
+          ["health_infra", "created_at"],
+          ["uptime_checks", "ts"],
+          ["db_checks", "ts"],
+        ] as const
+      ).map(([t, c]) =>
+        t === "audit_log" || t === "db_checks"
+          ? `CREATE TRIGGER IF NOT EXISTS ${t}_${c}_iso_insert BEFORE INSERT ON ${t}
+              WHEN NOT (NEW.${c} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*')
+              BEGIN SELECT RAISE(ABORT, '${t}.${c} must be an ISO date'); END;`
+          : rule(t, `${c}_iso`, `NEW.${c} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*'`, `${t}.${c} must be an ISO date`),
+      ),
+    ].join("\n"),
+  },
 ];
 
 /** Applies every migration the database has not seen yet; returns their versions. */
@@ -318,7 +361,7 @@ export function runMigrations(db: Database.Database, migrations: Migration[] = M
       applied_at TEXT NOT NULL
     );
     INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
-      VALUES (1, 'baseline (initSchema)', datetime('now'));
+      VALUES (1, 'baseline (initSchema)', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
   `);
   const done = new Set(
     (db.prepare(`SELECT version FROM schema_migrations`).all() as { version: number }[]).map((r) => r.version),

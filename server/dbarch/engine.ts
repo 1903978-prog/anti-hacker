@@ -181,13 +181,17 @@ export async function runScan(db: DB, app: AppKey, tier: "quick" | "deep", deps:
 
     const partial = !neon || checks.some((c) => c.outcome === "ERROR") || arch.coverage < 1;
     const alerts = deriveAlerts(app, result, prev ?? null, prevOk?.arch_score ?? null);
-    const scanId = insertScan(db, {
-      app, tier, started_at: iso, finished_at: deps.now().toISOString(), status: partial ? "partial" : "ok", error_label: null, calc_version: CALC_VERSION,
-      fingerprint, arch_score: arch.score, arch_coverage: arch.coverage, ready_score: rd.score, ready_coverage: rd.coverage,
-      summary_json: JSON.stringify(compact(result, alerts.length)),
-    });
-    saveLatest(db, app, scanId, iso, deepAt, JSON.stringify(result));
-    for (const a of alerts) addAlert(db, { app, scanId, ...a }, iso);
+    // One transaction: the scan row, the "latest" pointer and its alerts exist together or not at all.
+    const scanId = db.transaction(() => {
+      const id = insertScan(db, {
+        app, tier, started_at: iso, finished_at: deps.now().toISOString(), status: partial ? "partial" : "ok", error_label: null, calc_version: CALC_VERSION,
+        fingerprint, arch_score: arch.score, arch_coverage: arch.coverage, ready_score: rd.score, ready_coverage: rd.coverage,
+        summary_json: JSON.stringify(compact(result, alerts.length)),
+      });
+      saveLatest(db, app, id, iso, deepAt, JSON.stringify(result));
+      for (const a of alerts) addAlert(db, { app, scanId: id, ...a }, iso);
+      return id;
+    })();
     return { app, status: partial ? "partial" : "ok", scanId, alerts: alerts.length };
   } catch (err) {
     const label = err instanceof ConnectError ? err.message : "scan failed (details withheld)";
