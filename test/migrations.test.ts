@@ -101,3 +101,18 @@ describe("migration 10: integrity pass", () => {
     expect(db.prepare(`SELECT domain FROM allowlist`).get()).toEqual({ domain: "keep.com" });
   });
 });
+
+describe("write rules do not re-judge old rows", () => {
+  it("an old row with a value the rule now refuses can still be updated in other columns", () => {
+    const db = openDb(":memory:");
+    // A row that predates the rule: drop the insert guard, store a method the rule refuses, put it back.
+    db.exec(`DROP TRIGGER allowlist_method_insert`);
+    db.prepare(`INSERT INTO allowlist (domain, added_at, ownership_proven, ownership_method) VALUES ('old.example', '2026-01-01T00:00:00.000Z', 1, 'legacy')`).run();
+    // Unrelated column: allowed.
+    expect(() => db.prepare(`UPDATE allowlist SET notes = 'edited' WHERE domain = 'old.example'`).run()).not.toThrow();
+    // Writing the guarded column with a bad value: refused.
+    expect(() => db.prepare(`UPDATE allowlist SET ownership_method = 'dns' WHERE domain = 'old.example'`).run()).toThrow(/dns-txt or token-file/);
+    // Writing a good value: allowed.
+    expect(() => db.prepare(`UPDATE allowlist SET ownership_method = 'dns-txt' WHERE domain = 'old.example'`).run()).not.toThrow();
+  });
+});
