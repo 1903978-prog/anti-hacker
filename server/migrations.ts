@@ -260,6 +260,35 @@ export const MIGRATIONS: Migration[] = [
       BEGIN SELECT RAISE(ABORT, 'dbarch_attestations is append-only'); END;
     `,
   },
+  {
+    // Integrity pass (E1, 31 Dec 2026). Additive only: no table is rebuilt, so
+    // the append-only audit trail is untouched. Rules are insert/update
+    // triggers (they guard new writes, existing rows stay as stored). A real
+    // foreign key from scans.target / audit_log.target to allowlist.domain
+    // is NOT added: it needs a table rebuild, and scans and audit rows
+    // legitimately name hosts that are not (or no longer) on the allowlist.
+    version: 10,
+    name: "integrity pass: audit indexes, flag and severity rules, db_checks append-only",
+    sql: [
+      `
+    CREATE INDEX IF NOT EXISTS audit_log_ts ON audit_log (ts);
+    CREATE INDEX IF NOT EXISTS audit_log_action_ts ON audit_log (action, ts);
+    CREATE INDEX IF NOT EXISTS audit_log_target_id ON audit_log (target, id);
+    CREATE INDEX IF NOT EXISTS uptime_checks_ts ON uptime_checks (ts);
+    CREATE INDEX IF NOT EXISTS allowlist_proven ON allowlist (ownership_proven, active_eligible);
+    CREATE TRIGGER IF NOT EXISTS audit_log_decision_insert
+      BEFORE INSERT ON audit_log
+      WHEN NEW.decision NOT IN ('allow', 'deny', 'info')
+      BEGIN SELECT RAISE(ABORT, 'audit_log.decision must be allow, deny or info'); END;
+    CREATE TRIGGER IF NOT EXISTS db_checks_no_delete BEFORE DELETE ON db_checks
+      BEGIN SELECT RAISE(ABORT, 'db_checks is append-only'); END;
+    `,
+      rule("allowlist", "flags", "NEW.ownership_proven IN (0, 1) AND NEW.active_eligible IN (0, 1)", "allowlist flags must be 0 or 1"),
+      rule("allowlist", "domain", "length(trim(NEW.domain)) > 0", "allowlist.domain cannot be empty"),
+      rule("dbarch_alerts", "severity", "NEW.severity IN ('P0', 'P1', 'P2', 'P3')", "dbarch_alerts.severity must be P0 to P3"),
+      rule("uptime_checks", "ms", "NEW.ms IS NULL OR NEW.ms >= 0", "uptime_checks.ms cannot be negative"),
+    ].join("\n"),
+  },
 ];
 
 /** Applies every migration the database has not seen yet; returns their versions. */
