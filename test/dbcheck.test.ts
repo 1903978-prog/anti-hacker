@@ -117,7 +117,7 @@ describe("integrity assessment (separate from the score)", () => {
     ]));
   });
   it("independent or standalone tables are never a concern by themselves", () => {
-    const a = assessIntegrity({ ...good, tables: 190, tablesInLinks: 20, standaloneTables: 150, tablesClassified: 190 }, NOW);
+    const a = assessIntegrity({ ...good, tables: 190, tablesInLinks: 20, standaloneTables: 150, tablesClassified: 200 }, NOW);
     expect(a).toEqual({ verdict: "sound", findings: [] });
   });
   it("is stored with the check and shown on the dashboard", async () => {
@@ -203,7 +203,7 @@ describe("secval's own database", () => {
     expect(r.lastBackupAt).toBeNull();
     // Secval's register: 6 required links (migration 9 adds the two scorecard links);
     // 10 of 19 tables take part in a foreign key (diagnostic only; the two Lenovo monitor tables are D).
-    expect(r).toMatchObject({ requiredLinks: 6, requiredLinksValidated: 6, linkCandidatesOpen: 0, tablesClassified: 19 });
+    expect(r).toMatchObject({ requiredLinks: 6, requiredLinksValidated: 6, linkCandidatesOpen: 0, tablesClassified: 20 });
     expect(r.tablesInLinks).toBe(10);
     // Backup and restore not reported in tests: 80.
     expect(scoreDbReport(r, NOW).score).toBe(80);

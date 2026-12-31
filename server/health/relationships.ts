@@ -68,6 +68,7 @@ export const SECVAL_TABLES: Record<string, { category: Category; reason: string 
   quality_snapshots: { category: "A", reason: "child of quality_runs" },
   allowlist: { category: "D", reason: "root list; scans refer to it through the policy engine, not an FK (see exceptions)" },
   audit_log: { category: "C", reason: "append-only audit trail with free-text targets" },
+  audit_anchors: { category: "C", reason: "append-only hash-chain anchors over audit_log ids; no foreign key by design (audit rows are never rebuilt)" },
   app_state: { category: "C", reason: "key-value settings (kill switch, last digest)" },
   uptime_checks: { category: "D", reason: "time series keyed by an app host from the code catalogue" },
   db_checks: { category: "D", reason: "time series keyed by an app host from the code catalogue" },

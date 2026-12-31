@@ -77,9 +77,9 @@ describe("relationship metrics A-E", () => {
 describe("Secval's own register", () => {
   it("classifies every table and finds all six required links enforced", () => {
     const s = measureSelf(freshDb());
-    expect(s.tables).toBe(19);
+    expect(s.tables).toBe(20);
     expect(s.unclassifiedTables).toEqual([]);
-    expect(s.categories).toEqual({ A: 10, B: 0, C: 3, D: 6, E: 0 });
+    expect(s.categories).toEqual({ A: 10, B: 0, C: 4, D: 6, E: 0 });
     expect(s.required).toBe(6);
     expect(s.valid).toBe(6);
     expect(s.links.every((l) => l.indexed || l.child === "findings" || l.child.startsWith("health_"))).toBe(true);
@@ -106,7 +106,7 @@ describe("Secval's own register", () => {
     db.exec(`CREATE TABLE mystery (id INTEGER PRIMARY KEY)`);
     const s = measureSelf(db);
     expect(s.unclassifiedTables).toEqual(["mystery"]);
-    expect(appMetrics(selfRegister(db)).classification.text).toBe("19 / 20 = 95%");
+    expect(appMetrics(selfRegister(db)).classification.text).toBe("20 / 21 = 95.2%");
   });
   it("stays unverified until someone else reviews it", () => {
     const x = appMetrics(selfRegister(freshDb()));
