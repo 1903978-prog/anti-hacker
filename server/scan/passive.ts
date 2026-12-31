@@ -3,7 +3,7 @@ import type { DB } from "../db.js";
 import { requestApproval } from "../governance/policy.js";
 import { isEngaged } from "../governance/killswitch.js";
 import { appendAudit } from "../audit/log.js";
-import { analyzeCookies, analyzeHeaders, analyzeTls } from "./checks.js";
+import { analyzeCookies, analyzeHeaders, analyzeTls, capFinding } from "./checks.js";
 import { httpProbe as realHttp, tlsProbe as realTls } from "./probes.js";
 import type { Finding, HttpProbe, TlsProbe } from "./types.js";
 
@@ -41,17 +41,20 @@ export async function runPassiveScan(
   const scanId = randomUUID();
   const startedAt = new Date().toISOString();
 
-  db.prepare(
-    `INSERT INTO scans (id, target, mode, status, started_at) VALUES (?, ?, 'passive', 'running', ?)`,
-  ).run(scanId, host, startedAt);
-  appendAudit(db, {
-    actor: req.actor,
-    action: "scan.start",
-    target: host,
-    mode: "passive",
-    decision: "info",
-    detail: { scanId },
-  });
+  // One transaction: a running scan row never exists without its scan.start audit row.
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO scans (id, target, mode, status, started_at) VALUES (?, ?, 'passive', 'running', ?)`,
+    ).run(scanId, host, startedAt);
+    appendAudit(db, {
+      actor: req.actor,
+      action: "scan.start",
+      target: host,
+      mode: "passive",
+      decision: "info",
+      detail: { scanId },
+    });
+  })();
 
   const httpProbe = deps.httpProbe ?? realHttp;
   const tlsProbe = deps.tlsProbe ?? realTls;
@@ -80,7 +83,7 @@ export async function runPassiveScan(
 
   // Retain only findings; cap the number kept to respect the retention limit.
   const maxFindings = Math.max(1, Math.floor(limits.maxRetainedBytes / 512));
-  const kept = findings.slice(0, maxFindings);
+  const kept = findings.slice(0, maxFindings).map(capFinding);
 
   const insert = db.prepare(
     `INSERT INTO findings (scan_id, severity, code, title, detail, created_at)
@@ -94,35 +97,36 @@ export async function runPassiveScan(
       kept.length,
       scanId,
     );
+    appendAudit(db, {
+      actor: req.actor,
+      action: "scan.complete",
+      target: host,
+      mode: "passive",
+      decision: "info",
+      detail: { scanId, findings: kept.length },
+    });
   });
   tx();
-
-  appendAudit(db, {
-    actor: req.actor,
-    action: "scan.complete",
-    target: host,
-    mode: "passive",
-    decision: "info",
-    detail: { scanId, findings: kept.length },
-  });
 
   return { scanId, status: "completed", host, findings: kept };
 }
 
 function abort(db: DB, scanId: string, actor: string, host: string, reason: string): ScanResult {
-  db.prepare(`UPDATE scans SET status = 'aborted', finished_at = ? WHERE id = ?`).run(
-    new Date().toISOString(),
-    scanId,
-  );
-  appendAudit(db, {
-    actor,
-    action: "scan.abort",
-    target: host,
-    mode: "passive",
-    decision: "deny",
-    reason,
-    detail: { scanId },
-  });
+  db.transaction(() => {
+    db.prepare(`UPDATE scans SET status = 'aborted', finished_at = ? WHERE id = ?`).run(
+      new Date().toISOString(),
+      scanId,
+    );
+    appendAudit(db, {
+      actor,
+      action: "scan.abort",
+      target: host,
+      mode: "passive",
+      decision: "deny",
+      reason,
+      detail: { scanId },
+    });
+  })();
   return { scanId, status: "aborted", reason, host, findings: [] };
 }
 

@@ -6,6 +6,15 @@ import type { AuthAttemptResult, DnsRecords, Finding, HttpResult, Severity, TlsR
  * metadata is inspected, and only the conclusion is kept.
  */
 
+/** Longest title/detail kept on a finding; some details embed target-controlled text. */
+export const MAX_FINDING_DETAIL = 500;
+
+/** Bounds a finding's text so a hostile target cannot make us retain large strings. */
+export function capFinding(f: Finding): Finding {
+  const cut = (s: string) => (s.length > MAX_FINDING_DETAIL ? `${s.slice(0, MAX_FINDING_DETAIL - 1)}…` : s);
+  return { ...f, title: cut(f.title), detail: cut(f.detail) };
+}
+
 export function analyzeHeaders(http: HttpResult): Finding[] {
   const h = http.headers;
   const findings: Finding[] = [];

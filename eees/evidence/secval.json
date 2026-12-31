@@ -16,9 +16,9 @@
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D01.2)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D01.2)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
@@ -29,22 +29,22 @@
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D09.1)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D09.1)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
-      "note": "0 secret patterns in 209 tracked files (working tree only, history not scanned)"
+      "note": "0 secret patterns in 289 tracked files (working tree only, history not scanned)"
     },
     "D09.2": {
       "status": "verified",
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D09.2)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D09.2)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
@@ -55,9 +55,9 @@
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D25.1)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D25.1)",
           "kind": "test-run",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
@@ -68,9 +68,9 @@
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D25.2)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D25.2)",
           "kind": "test-run",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
@@ -81,60 +81,61 @@
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D26.1)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D26.1)",
           "kind": "test-run",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
-      "note": "npm run test: passed (    Isolate  30 workers spawned · ~112ms startup each (spawn + environment, per file) |              at least ~1.01s faster with isolate: false — reuses workers across files instead of one per file)"
+      "note": "npm run test: passed ( | warning: You appear to have cloned an empty repository.)"
     },
     "D26.2": {
       "status": "verified",
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D26.2)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D26.2)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
-      "note": "0 skipped or focused tests in 33 test files"
+      "note": "0 skipped or focused tests in 52 test files"
     },
     "D27.1": {
       "status": "verified",
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D27.1)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D27.1)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
       "note": "tests run on pull requests: .github/workflows/ci.yml"
     },
     "D27.2": {
-      "status": "failed",
+      "status": "verified",
+      "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D27.2)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D27.2)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
-      "note": "missing concurrency/cancel-in-progress: .github/workflows/keep-awake.yml"
+      "note": "all 5 workflows have a concurrency group"
     },
     "D28.1": {
       "status": "verified",
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D28.1)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D28.1)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
@@ -145,46 +146,48 @@
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D29.1)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D29.1)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
       "note": "lockfile: package-lock.json"
     },
     "D29.2": {
-      "status": "failed",
+      "status": "verified",
+      "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D29.2)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D29.2)",
           "kind": "test-run",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
-      "note": "npm audit (production deps): 0 critical, 1 high, 0 moderate"
+      "note": "npm audit (production deps): 0 critical, 0 high, 0 moderate"
     },
     "D29.3": {
-      "status": "failed",
+      "status": "verified",
+      "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D29.3)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D29.3)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
-      "note": "no Dependabot or Renovate configuration"
+      "note": "configured: .github/dependabot.yml"
     },
     "D30.1": {
       "status": "verified",
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D30.1)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D30.1)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
@@ -195,13 +198,13 @@
       "level": "synthetic",
       "evidence": [
         {
-          "link": "eees collector: anti-hacker@74ca7e4c (D30.3)",
+          "link": "eees collector: wf_bb836833-d06-6@466fee73 (D30.3)",
           "kind": "measurement",
-          "date": "2026-11-12T02:39:51.635Z",
+          "date": "2026-12-31T10:57:30.945Z",
           "environment": "repository"
         }
       ],
-      "note": ".engineering/ last changed 2026-11-08T05:14:24+00:00 (3 days ago)"
+      "note": ".engineering/ last changed 2026-12-25T09:24:07+00:00 (6 days ago)"
     }
   },
   "dimensionsNA": {},
@@ -214,6 +217,13 @@
       "assured": 0.6,
       "raw": 0.91,
       "coverage": 11.9,
+      "standardVersion": "1.0.0"
+    },
+    {
+      "date": "2026-12-31",
+      "assured": 0.7,
+      "raw": 1.12,
+      "coverage": 11.2,
       "standardVersion": "1.0.0"
     }
   ],

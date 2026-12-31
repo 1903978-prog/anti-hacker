@@ -27,14 +27,19 @@ export function engage(db: DB, actor: string, reason?: string): void {
 
 /** Releases the kill switch so scans may resume. Recorded in the audit trail. */
 export function release(db: DB, actor: string): void {
-  db.prepare(
-    `INSERT INTO app_state (key, value) VALUES (?, 'released')
-     ON CONFLICT(key) DO UPDATE SET value = 'released'`,
-  ).run(KEY);
-  appendAudit(db, {
-    actor,
-    action: "kill_switch.release",
-    decision: "info",
-    reason: "kill switch released",
-  });
+  // Atomic: the switch is never released without the audit row that says who did it.
+  // (engage() is deliberately NOT wrapped: if its audit write fails, the switch must
+  // still stay engaged, so it fails safe.)
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO app_state (key, value) VALUES (?, 'released')
+       ON CONFLICT(key) DO UPDATE SET value = 'released'`,
+    ).run(KEY);
+    appendAudit(db, {
+      actor,
+      action: "kill_switch.release",
+      decision: "info",
+      reason: "kill switch released",
+    });
+  })();
 }

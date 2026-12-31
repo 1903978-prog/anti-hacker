@@ -5,7 +5,7 @@ import { join } from "node:path";
 import request from "supertest";
 import { openDb } from "../server/db.js";
 import { createApp } from "../server/app.js";
-import { checkCriteria, eeesView, EEES_DIR, loadRegistry } from "../server/eees/registry.js";
+import { checkCriteria, eeesView, EEES_DIR, loadRegistry, loadRegistryCached } from "../server/eees/registry.js";
 import { flowResults, portfolioIndex, scoreApp } from "../server/eees/engine.js";
 import type { AppEntry, Criteria, EvidenceFile } from "../server/eees/types.js";
 
@@ -215,6 +215,23 @@ describe("GET /api/eees", () => {
     expect(v.apps.find((a) => a.id === "secval")!.assured).toBe(0);
     // the repository copy is untouched
     expect(() => JSON.parse(readFileSync(join(EEES_DIR, "evidence", "secval.json"), "utf8"))).not.toThrow();
+  });
+});
+
+describe("EEES registry cache", () => {
+  it("reuses the parsed files while they are unchanged and re-reads a changed file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "eees-cache-"));
+    cpSync(EEES_DIR, dir, { recursive: true });
+    const a = loadRegistryCached(dir);
+    expect(loadRegistryCached(dir)).toBe(a); // same object: nothing re-parsed
+    const path = join(dir, "evidence", "secval.json");
+    writeFileSync(path, "{ not json"); // size and mtime change
+    const b = loadRegistryCached(dir);
+    expect(b).not.toBe(a);
+    expect(b.problems.join(" ")).toMatch(/secval: .* not valid JSON/);
+    writeFileSync(path, readFileSync(join(EEES_DIR, "evidence", "secval.json"), "utf8")); // fixed again
+    const c = loadRegistryCached(dir);
+    expect(c.problems.join(" ")).not.toMatch(/secval: .* not valid JSON/);
   });
 });
 

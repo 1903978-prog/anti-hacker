@@ -14,3 +14,8 @@ Backfilled 29/10/2026 from this repo's git history. Rows marked (inferred) are w
 | 2026-10-28 | GitHub Actions clean-up rules (no CI on session branches, under 50 cents/day) | Actions emails and cost | Done; in CLAUDE.md (#27, #28) |
 | 2026-10-28 | Decide on daily health e-mail | He wanted one daily summary | Turned off, not asked for; preview kept (#30, #31) |
 | 2026-10-28 | Private-repo GitHub token for the build signal (inferred) | Score caps need CI status of private repos | Added with #30 |
+| 2026-11-21 | Reconnect Dropbox with `files.content.read` (Dropbox App Console, then "Reconnect Dropbox") | Backup status file could not be read | Obsolete: Dropbox discontinued (CLAUDE.md, 29 Dec 2026, commit d585a64); do not ask again |
+| 2026-12-11 | Approve c1caea8 (policy gate for the Lenovo endpoint, #88) | Release of Lenovo chat | Done: 'Approve c1caea8' recorded; #88 merged. #90 and #91 are merged (PR numbers per the task brief; merge SHAs not re-verified here) |
+| 2026-12-11 | Run `.engineering/branch-cleanup-2026-12-11/delete.sh` (dry run first) | Cloud sessions cannot delete branches | Open (see BLOCKERS.md) |
+| 2026-12-29 | Rule: backups go only to OneDrive, folder `CLAUDE WEEKLY B-UP`; Dropbox discontinued | Replace Dropbox as second copy | Rule recorded in CLAUDE.md. OneDrive copy is NOT implemented in code on b85a7b7; a decision on how it is built is still needed (not asked yet) |
+| 2026-12-31 | Release of bundle B (b85a7b7): "ship it" and `approve <SHA>` | Dossier .engineering/dossier-bundle-b-2026-12-31.md ends NO-GO | Open, not yet asked |

@@ -10,12 +10,17 @@ import type Database from "better-sqlite3";
 export type Migration = { version: number; name: string; sql: string };
 
 /** Fails a write with a clear message unless `cond` holds for the new row. */
-function rule(table: string, name: string, cond: string, msg: string): string {
+/**
+ * A write rule as INSERT and UPDATE triggers. With `cols`, the UPDATE trigger fires only when
+ * one of those columns is in the SET list, so an old row that predates the rule can still be
+ * updated in other columns (the rule guards what is written, it does not re-judge stored rows).
+ */
+function rule(table: string, name: string, cond: string, msg: string, cols?: string): string {
   return ["INSERT", "UPDATE"]
     .map(
       (op) => `
     CREATE TRIGGER IF NOT EXISTS ${table}_${name}_${op.toLowerCase()}
-      BEFORE ${op} ON ${table}
+      BEFORE ${op === "UPDATE" && cols ? `UPDATE OF ${cols}` : op} ON ${table}
       WHEN NOT (${cond})
       BEGIN SELECT RAISE(ABORT, '${msg}'); END;`,
     )
@@ -260,6 +265,98 @@ export const MIGRATIONS: Migration[] = [
       BEGIN SELECT RAISE(ABORT, 'dbarch_attestations is append-only'); END;
     `,
   },
+  {
+    // Integrity pass (E1, 31 Dec 2026). Additive only: no table is rebuilt, so
+    // the append-only audit trail is untouched. Rules are insert/update
+    // triggers (they guard new writes, existing rows stay as stored). A real
+    // foreign key from scans.target / audit_log.target to allowlist.domain
+    // is NOT added: it needs a table rebuild, and scans and audit rows
+    // legitimately name hosts that are not (or no longer) on the allowlist.
+    version: 10,
+    name: "integrity pass: audit indexes, flag and severity rules, db_checks append-only",
+    sql: [
+      `
+    CREATE INDEX IF NOT EXISTS audit_log_ts ON audit_log (ts);
+    CREATE INDEX IF NOT EXISTS audit_log_action_ts ON audit_log (action, ts);
+    CREATE INDEX IF NOT EXISTS audit_log_target_id ON audit_log (target, id);
+    CREATE INDEX IF NOT EXISTS uptime_checks_ts ON uptime_checks (ts);
+    CREATE INDEX IF NOT EXISTS allowlist_proven ON allowlist (ownership_proven, active_eligible);
+    CREATE TRIGGER IF NOT EXISTS audit_log_decision_insert
+      BEFORE INSERT ON audit_log
+      WHEN NEW.decision NOT IN ('allow', 'deny', 'info')
+      BEGIN SELECT RAISE(ABORT, 'audit_log.decision must be allow, deny or info'); END;
+    CREATE TRIGGER IF NOT EXISTS db_checks_no_delete BEFORE DELETE ON db_checks
+      BEGIN SELECT RAISE(ABORT, 'db_checks is append-only'); END;
+    `,
+      rule("allowlist", "flags", "NEW.ownership_proven IN (0, 1) AND NEW.active_eligible IN (0, 1)", "allowlist flags must be 0 or 1", "ownership_proven, active_eligible"),
+      rule("allowlist", "domain", "length(trim(NEW.domain)) > 0", "allowlist.domain cannot be empty", "domain"),
+      rule("dbarch_alerts", "severity", "NEW.severity IN ('P0', 'P1', 'P2', 'P3')", "dbarch_alerts.severity must be P0 to P3", "severity"),
+      rule("uptime_checks", "ms", "NEW.ms IS NULL OR NEW.ms >= 0", "uptime_checks.ms cannot be negative", "ms"),
+    ].join("\n"),
+  },
+  {
+    version: 11,
+    name: "audit hash-chain anchors (tamper evidence)",
+    sql: `
+    CREATE TABLE IF NOT EXISTS audit_anchors (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      through_id INTEGER NOT NULL CHECK (through_id > 0),
+      row_count  INTEGER NOT NULL CHECK (row_count > 0),
+      chain_hash TEXT NOT NULL CHECK (length(chain_hash) = 64),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS audit_anchors_through ON audit_anchors (through_id);
+    CREATE TRIGGER IF NOT EXISTS audit_anchors_no_update BEFORE UPDATE ON audit_anchors
+      BEGIN SELECT RAISE(ABORT, 'audit_anchors is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS audit_anchors_no_delete BEFORE DELETE ON audit_anchors
+      BEGIN SELECT RAISE(ABORT, 'audit_anchors is append-only'); END;
+    `,
+  },
+  {
+    // Consistency pass (S7, 31 Dec 2026). Additive triggers only (no table is rebuilt, audit
+    // tables untouched); they guard new writes and leave stored rows as they are.
+    //  - a health score / infra fact must carry the same host as its report;
+    //  - stored dates are ISO 8601 (YYYY-MM-DDTHH:MM:SS...);
+    //  - allowlist.ownership_method is a closed list. (audit_log.mode is NOT: it is free text in
+    //    practice - scan mode, 'info' from the sweep, the quality run kind.)
+    version: 12,
+    name: "consistency pass: report host ties, ISO dates, ownership method list",
+    sql: [
+      rule(
+        "health_scores",
+        "host_matches_report",
+        "EXISTS (SELECT 1 FROM health_reports r WHERE r.id = NEW.report_id AND r.host = NEW.host)",
+        "health_scores.host must match its report host",
+        "host, report_id",
+      ),
+      rule(
+        "health_infra",
+        "host_matches_report",
+        "EXISTS (SELECT 1 FROM health_reports r WHERE r.id = NEW.report_id AND r.host = NEW.host)",
+        "health_infra.host must match its report host",
+        "host, report_id",
+      ),
+      rule("allowlist", "method", "NEW.ownership_method IS NULL OR NEW.ownership_method IN ('dns-txt', 'token-file')", "allowlist.ownership_method must be dns-txt or token-file", "ownership_method"),
+      ...(
+        [
+          ["audit_log", "ts"],
+          ["scans", "started_at"],
+          ["findings", "created_at"],
+          ["health_reports", "created_at"],
+          ["health_scores", "created_at"],
+          ["health_infra", "created_at"],
+          ["uptime_checks", "ts"],
+          ["db_checks", "ts"],
+        ] as const
+      ).map(([t, c]) =>
+        t === "audit_log" || t === "db_checks"
+          ? `CREATE TRIGGER IF NOT EXISTS ${t}_${c}_iso_insert BEFORE INSERT ON ${t}
+              WHEN NOT (NEW.${c} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*')
+              BEGIN SELECT RAISE(ABORT, '${t}.${c} must be an ISO date'); END;`
+          : rule(t, `${c}_iso`, `NEW.${c} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*'`, `${t}.${c} must be an ISO date`, c),
+      ),
+    ].join("\n"),
+  },
 ];
 
 /** Applies every migration the database has not seen yet; returns their versions. */
@@ -271,7 +368,7 @@ export function runMigrations(db: Database.Database, migrations: Migration[] = M
       applied_at TEXT NOT NULL
     );
     INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
-      VALUES (1, 'baseline (initSchema)', datetime('now'));
+      VALUES (1, 'baseline (initSchema)', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
   `);
   const done = new Set(
     (db.prepare(`SELECT version FROM schema_migrations`).all() as { version: number }[]).map((r) => r.version),

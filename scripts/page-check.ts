@@ -88,7 +88,7 @@ async function main(): Promise<void> {
   });
   const app = createApp(db, { apiToken: TOKEN, dbarch, delivery, lenovoEnv, lenovoChatFetch }); // seeds the allowlist the reports attach to
   addDomain(db, "lenovo.page-check.example", "page-check", "sample gateway");
-  markProven(db, "lenovo.page-check.example", "dns", "page-check");
+  markProven(db, "lenovo.page-check.example", "dns-txt", "page-check");
   await runAll(db, "deep", dbarch);
   const loaded = loadReportFiles(db).filter((r) => r.loaded).length;
   const server = app.listen(0);

@@ -1,5 +1,6 @@
 import { assertPublicHost } from "../util/publicHost.js";
 import { z } from "zod";
+import { formatDateTimeUtc } from "../util/dates.js";
 import type { DB } from "../db.js";
 import { listAllowlist } from "../ownership/allowlist.js";
 import { requestApproval } from "../governance/policy.js";
@@ -161,9 +162,9 @@ export function assessIntegrity(r: DbReport, now: Date = new Date()): IntegrityA
   if (r.orphanRows !== null && r.orphanRows > 0) critical.push(`${r.orphanRows} orphan rows (links pointing at nothing).`);
   if (r.orphanRows === null) concerns.push("Orphan rows not reported.");
   const backupAge = age(r.lastBackupAt);
-  if (backupAge === null || backupAge > 26 * HOUR) critical.push(r.lastBackupAt ? `Last backup ${r.lastBackupAt}, older than 26 hours.` : "No backup reported.");
+  if (backupAge === null || backupAge > 26 * HOUR) critical.push(r.lastBackupAt ? `Last backup ${formatDateTimeUtc(r.lastBackupAt)}, older than 26 hours.` : "No backup reported.");
   const restoreAge = age(r.lastRestoreTestAt);
-  if (restoreAge === null || restoreAge > 35 * DAY) critical.push(r.lastRestoreTestAt ? `Last restore test ${r.lastRestoreTestAt}, older than 35 days.` : "No restore test reported.");
+  if (restoreAge === null || restoreAge > 35 * DAY) critical.push(r.lastRestoreTestAt ? `Last restore test ${formatDateTimeUtc(r.lastRestoreTestAt)}, older than 35 days.` : "No restore test reported.");
   // Independent tables never count against the database (08 Nov 2026): only
   // required relationships that are missing do.
   const cov = requiredFkCoverage(r);
@@ -222,12 +223,12 @@ export function scoreDbReport(r: DbReport, now: Date = new Date()): { score: num
     {
       rule: "Backup in the last 26 hours",
       points: backupAge !== null && backupAge >= -HOUR && backupAge <= 26 * HOUR ? 10 : 0,
-      note: r.lastBackupAt ? `last backup ${r.lastBackupAt}` : "not reported",
+      note: r.lastBackupAt ? `last backup ${formatDateTimeUtc(r.lastBackupAt)}` : "not reported",
     },
     {
       rule: "Restore tested in the last 35 days",
       points: restoreAge !== null && restoreAge >= -HOUR && restoreAge <= 35 * DAY ? 10 : 0,
-      note: r.lastRestoreTestAt ? `last restore test ${r.lastRestoreTestAt}` : "not reported",
+      note: r.lastRestoreTestAt ? `last restore test ${formatDateTimeUtc(r.lastRestoreTestAt)}` : "not reported",
     },
     {
       rule: "Database integrity check passes",

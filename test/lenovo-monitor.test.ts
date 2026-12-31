@@ -13,7 +13,7 @@ import {
 const HOSTS = ["compplan.onrender.com", "nexus-eendigo.fly.dev", "lm-op-model.fly.dev", "10bonds.com"];
 function proven(): DB {
   const db = freshDb();
-  for (const h of HOSTS) markProven(db, h, "dns", "test");
+  for (const h of HOSTS) markProven(db, h, "dns-txt", "test");
   return db;
 }
 const ok = (status: number, body: unknown) => ({ status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });

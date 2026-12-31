@@ -73,11 +73,11 @@ record("D01.2", mig.length > 0, mig.length ? `${mig.length} migration file(s), e
 // D09.1 secrets in tracked files (working tree, not history)
 const SECRET_PATTERNS = [
   ["AWS access key", /AKIA[0-9A-Z]{16}/],
-  ["private key", /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/],
+  ["private key", /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----\s*[A-Za-z0-9+/=]{16,}/], // header plus key body; a bare header string is a fixture
   ["GitHub token", /\b(ghp|gho|ghs|ghu)_[A-Za-z0-9]{36}\b|github_pat_[A-Za-z0-9_]{60,}/],
   ["API secret key", /\bsk-(ant-|proj-)?[A-Za-z0-9_-]{32,}\b/],
   ["Slack token", /\bxox[baprs]-[A-Za-z0-9-]{10,}/],
-  ["database URL with password", /\b(postgres(ql)?|mysql|mongodb(\+srv)?):\/\/[^\s:@/'"]+:[^\s@/'"$<{]{6,}@/],
+  ["database URL with password", /\b(postgres(ql)?|mysql|mongodb(\+srv)?):\/\/[^\s:@/'"]+:(?!(PASSWORD|SECRETPW|changeme|example|password|xxxx+)@)[^\s@/'"$<{]{6,}@/],
 ];
 const skip = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock)$|\.(png|jpe?g|gif|ico|pdf|woff2?|ttf|zip|gz|bundle|sqlite|db)$/i;
 const hits = [];
@@ -115,7 +115,8 @@ const testFiles = has(/(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx
 const skipped = [];
 for (const f of testFiles) {
   const t = read(f);
-  const m = t.match(/\b(it|test|describe)\.(skip|only|todo)\s*\(|\bx(it|describe)\s*\(|@pytest\.mark\.skip/g);
+  // Statement position only (line start, optional +/- diff marker excluded), so a string fixture that contains "it.skip(" is not a skipped test.
+  const m = t.match(/^[ \t]*((it|test|describe)\.(skip|only|todo)\s*\(|x(it|describe)\s*\()|@pytest\.mark\.skip/gm);
   if (m) skipped.push(`${f} (${m.length})`);
 }
 record("D26.2", testFiles.length === 0 ? null : skipped.length === 0, testFiles.length === 0 ? "no test files found" : skipped.length ? `skipped/focused tests in: ${skipped.slice(0, 5).join(", ")}` : `0 skipped or focused tests in ${testFiles.length} test files`);

@@ -217,29 +217,47 @@ function readCookie(req: Request, name: string): string {
   return "";
 }
 
+/** Most distinct client addresses the failed-auth limiter remembers; the oldest is dropped first. */
+export const FAILED_AUTH_MAX_KEYS = 10_000;
+
 /**
- * Counts wrong tokens across all callers (the caller's address can be faked,
- * so it is not used). Past the limit, further wrong tokens get 429; a correct
- * token always gets through, so guessing cannot lock the owner out.
+ * Counts wrong tokens per client address (req.ip, which only trusts the
+ * platform's own proxy hops, so a caller cannot rotate fake addresses). One
+ * client's flood of wrong tokens gets that client 429s, not everyone else. A
+ * correct token is never counted or blocked, so guessing cannot lock the owner
+ * out. Memory is bounded: expired windows are swept and, past maxKeys, the
+ * oldest entries are evicted.
  */
-export function failedAuthLimiter({ windowMs, max }: RateLimitOptions) {
-  let count = 0;
-  let resetAt = 0;
+export function failedAuthLimiter({ windowMs, max }: RateLimitOptions, maxKeys = FAILED_AUTH_MAX_KEYS) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  const live = (key: string, now: number) => {
+    const e = hits.get(key);
+    return e && now < e.resetAt ? e : undefined;
+  };
   return {
-    blocked(now = Date.now()): boolean {
-      if (now >= resetAt) {
-        count = 0;
-        resetAt = now + windowMs;
-      }
-      return count >= max;
+    blocked(key: string, now = Date.now()): boolean {
+      const e = live(key, now);
+      return !!e && e.count >= max;
     },
-    fail(now = Date.now()): void {
-      if (now >= resetAt) {
-        count = 0;
-        resetAt = now + windowMs;
+    fail(key: string, now = Date.now()): void {
+      const e = live(key, now);
+      if (e) {
+        e.count++;
+        return;
       }
-      count++;
+      hits.delete(key); // re-insert so Map order stays oldest-window-first
+      if (hits.size >= maxKeys) {
+        for (const [k, v] of hits) if (now >= v.resetAt) hits.delete(k);
+        while (hits.size >= maxKeys) {
+          const oldest = hits.keys().next();
+          if (oldest.done) break;
+          hits.delete(oldest.value);
+        }
+      }
+      hits.set(key, { count: 1, resetAt: now + windowMs });
     },
+    /** Number of addresses currently remembered (for tests). */
+    size: () => hits.size,
   };
 }
 export type FailedAuthLimiter = ReturnType<typeof failedAuthLimiter>;
@@ -277,8 +295,9 @@ export function sessionRoutes(token: string | undefined, limiter: FailedAuthLimi
     const provided = typeof req.body?.token === "string" ? req.body.token.trim() : "";
     const ok = !!provided && constantTimeEqual(provided, token);
     if (!ok) {
-      if (limiter.blocked()) return tooManyTries(res);
-      limiter.fail();
+      const who = req.ip ?? "unknown";
+      if (limiter.blocked(who)) return tooManyTries(res);
+      limiter.fail(who);
       return res.status(401).json({ error: "wrong token" });
     }
     setSessionCookie(res, issueSession(token, now()), SESSION_MS / 1000);
@@ -357,8 +376,9 @@ export function apiAuth(
       reason = c.reason;
     }
     if (provided || reason === "token-changed") {
-      if (limiter?.blocked()) return tooManyTries(res);
-      limiter?.fail();
+      const who = req.ip ?? "unknown";
+      if (limiter?.blocked(who)) return tooManyTries(res);
+      limiter?.fail(who);
     }
     // Say why, so the page can tell the owner whether the browser lost its
     // sign-in, the 30 days ran out, it was signed out, or the token was changed.

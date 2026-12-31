@@ -48,9 +48,11 @@ export function getLatest(db: DB, app: AppKey): { scan_id: number; updated_at: s
 
 export interface AlertRow { id: number; app: string; scan_id: number | null; kind: string; severity: string; message: string; created_at: string }
 export function addAlert(db: DB, a: { app: AppKey; scanId: number | null; kind: string; severity: string; message: string }, now: string): void {
-  db.prepare(`INSERT INTO dbarch_alerts (app,scan_id,kind,severity,message,created_at) VALUES (?,?,?,?,?,?)`).run(a.app, a.scanId, a.kind, a.severity, a.message, now);
-  // In-app only: the shared audit trail. No e-mail is sent by this module.
-  appendAudit(db, { actor: "dbarch", action: `dbarch.alert.${a.kind}`, target: a.app, decision: "info", reason: a.message.slice(0, 300) });
+  db.transaction(() => {
+    db.prepare(`INSERT INTO dbarch_alerts (app,scan_id,kind,severity,message,created_at) VALUES (?,?,?,?,?,?)`).run(a.app, a.scanId, a.kind, a.severity, a.message, now);
+    // In-app only: the shared audit trail. No e-mail is sent by this module.
+    appendAudit(db, { actor: "dbarch", action: `dbarch.alert.${a.kind}`, target: a.app, decision: "info", reason: a.message.slice(0, 300) });
+  })();
 }
 export function listAlerts(db: DB, app?: AppKey, limit = 100): AlertRow[] {
   return (app

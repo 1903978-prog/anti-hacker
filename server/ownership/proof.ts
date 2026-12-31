@@ -3,8 +3,9 @@ import { resolveTxt as dnsResolveTxt } from "node:dns/promises";
 import type { DB } from "../db.js";
 import { toHostname } from "../util/host.js";
 import { getEntry, markProven } from "./allowlist.js";
-import { assertPublicHost } from "../util/publicHost.js";
+import { pinnedRequest } from "../util/pinnedHttp.js";
 import { appendAudit } from "../audit/log.js";
+import { isEngaged } from "../governance/killswitch.js";
 
 export type ProofMethod = "dns-txt" | "token-file";
 
@@ -39,13 +40,10 @@ export function createChallenge(db: DB, input: string, actor: string): { host: s
 }
 
 async function realFetchTokenFile(host: string): Promise<string> {
-  await assertPublicHost(host);
-  const res = await fetch(`https://${host}${TOKEN_FILE_PATH}`, {
-    redirect: "error",
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.text()).slice(0, 4096);
+  // Resolved once and pinned; redirects are never followed (a 3xx is not ok).
+  const res = await pinnedRequest(`https://${host}${TOKEN_FILE_PATH}`, { timeoutMs: 10_000, maxBodyBytes: 4096 });
+  if (res.status < 200 || res.status > 299) throw new Error(`HTTP ${res.status}`);
+  return res.text.slice(0, 4096);
 }
 
 /**
@@ -59,9 +57,15 @@ export async function verifyOwnership(
   method: ProofMethod,
   actor: string,
   verifiers: Verifiers = {},
-): Promise<{ verified: boolean; reason: string }> {
+): Promise<{ verified: boolean; reason: string; killSwitch?: true }> {
   const host = toHostname(input);
   if (!host) return { verified: false, reason: "invalid domain" };
+
+  // Verification contacts the target (DNS / HTTPS), so the kill switch stops it
+  // too. Checked before any lookup; fails closed and is audited.
+  if (isEngaged(db)) {
+    return { ...deny(db, host, method, actor, "kill switch is engaged"), killSwitch: true };
+  }
 
   const entry = getEntry(db, host);
   if (!entry) return deny(db, host, method, actor, "domain not on allowlist");

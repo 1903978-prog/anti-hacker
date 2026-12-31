@@ -16,7 +16,7 @@ describe("store integrity check", () => {
     const db = freshDb();
     db.pragma("foreign_keys = OFF"); // simulate an old or damaged store
     db.prepare(
-      `INSERT INTO findings (scan_id, severity, code, title, detail, created_at) VALUES ('nope', 'low', 'c', 't', 'd', 'x')`,
+      `INSERT INTO findings (scan_id, severity, code, title, detail, created_at) VALUES ('nope', 'low', 'c', 't', 'd', '2026-12-31T10:00:00.000Z')`,
     ).run();
     db.pragma("foreign_keys = ON");
     const r = checkIntegrity(db);

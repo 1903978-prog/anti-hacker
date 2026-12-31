@@ -21,6 +21,7 @@
 import type { DB } from "../db.js";
 import { requestApproval } from "../governance/policy.js";
 import { appendAudit } from "../audit/log.js";
+import { formatDateTimeUtc } from "../util/dates.js";
 import { alertConfigFromEnv, resendSender, type AlertConfig, type Sender } from "../notify/alerts.js";
 
 export type Level = 1 | 2 | 3 | 4 | 5;
@@ -349,8 +350,10 @@ export async function applyAlerts(db: DB, ts: string, samples: Sample[], deps: A
       const wasMailed = lastCriticalMail(db, s.app, s.level);
       if (wasMailed) emailed = await mail(`secval: Lenovo recovered - ${label}`, `${label} is healthy again (${RECOVER_AFTER} good checks in a row).\n\nLast reading (${ts.slice(0, 16).replace("T", " ")} UTC): ${s.detail}`, deps);
     }
-    db.prepare(`INSERT INTO lenovo_alerts (ts, app, level, state, detail, emailed) VALUES (?, ?, ?, ?, ?, ?)`).run(ts, s.app, s.level, transition, s.detail.slice(0, 300), emailed ? 1 : 0);
-    appendAudit(db, { actor: "lenovo-monitor", action: `lenovo.${transition}`, target: s.app, decision: "allow", reason: `${label}: ${s.detail.slice(0, 200)}` });
+    db.transaction(() => {
+      db.prepare(`INSERT INTO lenovo_alerts (ts, app, level, state, detail, emailed) VALUES (?, ?, ?, ?, ?, ?)`).run(ts, s.app, s.level, transition, s.detail.slice(0, 300), emailed ? 1 : 0);
+      appendAudit(db, { actor: "lenovo-monitor", action: `lenovo.${transition}`, target: s.app, decision: "allow", reason: `${label}: ${s.detail.slice(0, 200)}` });
+    })();
   }
   return out;
 }
@@ -497,7 +500,7 @@ export function cellStatus(row: { ts: string; ok: number | null } | undefined, n
 /** Plain-text daily (1 day) or weekly (7 days) reliability summary. "Not measured" is said, never hidden. */
 export function summaryText(db: DB, days: 1 | 7, now = new Date()): string {
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-  const lines = [`Lenovo reliability, last ${days === 1 ? "24 hours" : "7 days"} (to ${now.toISOString().slice(0, 16).replace("T", " ")} UTC). Readings come from manual Refresh only: these percentages are NOT availability (99% availability: NOT MEASURED).`, ""];
+  const lines = [`Lenovo reliability, last ${days === 1 ? "24 hours" : "7 days"} (to ${formatDateTimeUtc(now)}). Readings come from manual Refresh only: these percentages are NOT availability (99% availability: NOT MEASURED).`, ""];
   for (const app of MONITOR_ROWS) {
     lines.push(app === "lenovo" ? "Lenovo (shared machine)" : app);
     for (const level of APPLIES[app]) {

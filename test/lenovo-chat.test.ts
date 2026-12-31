@@ -19,7 +19,7 @@ function db(proven = true) {
   const d = openDb(":memory:");
   seedAllowlist(d);
   addDomain(d, "lenovo.example.com", "test", "test gateway");
-  if (proven) markProven(d, "lenovo.example.com", "dns", "test");
+  if (proven) markProven(d, "lenovo.example.com", "dns-txt", "test");
   return d;
 }
 

@@ -321,6 +321,23 @@ describe("uptime checks", () => {
     expect(fn.evidence[0]).toContain("3 of 4");
   });
 
+  it("records a check even when the clock steps back during the probe", async () => {
+    const db = freshDb();
+    await prove(db, "compplan.onrender.com");
+    const real = Date.now;
+    let n = 0;
+    Date.now = () => 2_000_000 - 1_000 * n++; // every reading is earlier than the last
+    try {
+      const row = await checkUptime(db, "compplan.onrender.com", "t", okProbe);
+      expect(row).not.toBeNull();
+      expect(row!.ms).toBe(0);
+    } finally {
+      Date.now = real;
+    }
+    const stored = db.prepare(`SELECT ms FROM uptime_checks`).all() as { ms: number }[];
+    expect(stored).toEqual([{ ms: 0 }]);
+  });
+
   it("gives no score without evidence", () => {
     expect(reliabilityScore([])).toBeNull();
     expect(performanceScore([])).toBeNull();

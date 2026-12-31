@@ -1,4 +1,5 @@
 import type { DB } from "../db.js";
+import { formatDateTimeUtc } from "../util/dates.js";
 import { isEngaged } from "../governance/killswitch.js";
 import { appendAudit } from "../audit/log.js";
 import { APPS, CALC_VERSION, HISTORICAL_BASELINE, TARGETS } from "./apps.js";
@@ -134,7 +135,7 @@ export async function runScan(db: DB, app: AppKey, tier: "quick" | "deep", deps:
         if (!stillDefined.has(old.checkId)) continue;
         const idx = checks.findIndex((c) => c.checkId === old.checkId);
         if (idx >= 0 && have.has(old.checkId)) continue;
-        const carried = { ...old, carried: true, evidence: old.carried ? old.evidence : `${old.evidence} (from deep audit ${old.ranAt})` };
+        const carried = { ...old, carried: true, evidence: old.carried ? old.evidence : `${old.evidence} (from deep audit ${formatDateTimeUtc(old.ranAt)})` };
         if (idx >= 0) checks[idx] = carried; else checks.push(carried);
       }
     }
@@ -180,13 +181,17 @@ export async function runScan(db: DB, app: AppKey, tier: "quick" | "deep", deps:
 
     const partial = !neon || checks.some((c) => c.outcome === "ERROR") || arch.coverage < 1;
     const alerts = deriveAlerts(app, result, prev ?? null, prevOk?.arch_score ?? null);
-    const scanId = insertScan(db, {
-      app, tier, started_at: iso, finished_at: deps.now().toISOString(), status: partial ? "partial" : "ok", error_label: null, calc_version: CALC_VERSION,
-      fingerprint, arch_score: arch.score, arch_coverage: arch.coverage, ready_score: rd.score, ready_coverage: rd.coverage,
-      summary_json: JSON.stringify(compact(result, alerts.length)),
-    });
-    saveLatest(db, app, scanId, iso, deepAt, JSON.stringify(result));
-    for (const a of alerts) addAlert(db, { app, scanId, ...a }, iso);
+    // One transaction: the scan row, the "latest" pointer and its alerts exist together or not at all.
+    const scanId = db.transaction(() => {
+      const id = insertScan(db, {
+        app, tier, started_at: iso, finished_at: deps.now().toISOString(), status: partial ? "partial" : "ok", error_label: null, calc_version: CALC_VERSION,
+        fingerprint, arch_score: arch.score, arch_coverage: arch.coverage, ready_score: rd.score, ready_coverage: rd.coverage,
+        summary_json: JSON.stringify(compact(result, alerts.length)),
+      });
+      saveLatest(db, app, id, iso, deepAt, JSON.stringify(result));
+      for (const a of alerts) addAlert(db, { app, scanId: id, ...a }, iso);
+      return id;
+    })();
     return { app, status: partial ? "partial" : "ok", scanId, alerts: alerts.length };
   } catch (err) {
     const label = err instanceof ConnectError ? err.message : "scan failed (details withheld)";
@@ -250,7 +255,7 @@ export function checkStaleness(db: DB, deps: Pick<Deps, "env" | "now">, staleMs:
     const last = lastSuccessful(db, app);
     if (!last) continue;
     if (now.getTime() - Date.parse(last.finished_at) > staleMs && !recentAlertOfKind(db, app, "stale", new Date(now.getTime() - 24 * 3_600_000).toISOString())) {
-      addAlert(db, { app, scanId: null, kind: "stale", severity: "P2", message: `No successful scan since ${last.finished_at}. Scores are stale.` }, now.toISOString());
+      addAlert(db, { app, scanId: null, kind: "stale", severity: "P2", message: `No successful scan since ${formatDateTimeUtc(last.finished_at)}. Scores are stale.` }, now.toISOString());
     }
   }
 }

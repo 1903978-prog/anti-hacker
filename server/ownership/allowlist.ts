@@ -65,37 +65,41 @@ export function getEntry(db: DB, input: string): AllowlistEntry | null {
 export function addDomain(db: DB, input: string, actor: string, notes?: string): string | null {
   const host = toHostname(input);
   if (!host) return null;
-  db.prepare(
-    `INSERT OR IGNORE INTO allowlist (domain, added_at, notes) VALUES (?, ?, ?)`,
-  ).run(host, new Date().toISOString(), notes ?? null);
-  appendAudit(db, { actor, action: "allowlist.add", target: host, decision: "info" });
+  db.transaction(() => {
+    db.prepare(
+      `INSERT OR IGNORE INTO allowlist (domain, added_at, notes) VALUES (?, ?, ?)`,
+    ).run(host, new Date().toISOString(), notes ?? null);
+    appendAudit(db, { actor, action: "allowlist.add", target: host, decision: "info" });
+  })();
   return host;
 }
 
 export function removeDomain(db: DB, input: string, actor: string): boolean {
   const host = toHostname(input);
   if (!host) return false;
-  const info = db.prepare(`DELETE FROM allowlist WHERE domain = ?`).run(host);
-  if (info.changes > 0) {
+  return db.transaction(() => {
+    const info = db.prepare(`DELETE FROM allowlist WHERE domain = ?`).run(host);
+    if (info.changes === 0) return false;
     appendAudit(db, { actor, action: "allowlist.remove", target: host, decision: "info" });
     return true;
-  }
-  return false;
+  })();
 }
 
 /** Records proven ownership for a domain. Called by the proof verifier only. */
 export function markProven(db: DB, host: string, method: string, actor: string): void {
-  db.prepare(
-    `UPDATE allowlist SET ownership_proven = 1, ownership_method = ?, proven_at = ?
-     WHERE domain = ?`,
-  ).run(method, new Date().toISOString(), host);
-  appendAudit(db, {
-    actor,
-    action: "ownership.proven",
-    target: host,
-    decision: "info",
-    reason: `verified via ${method}`,
-  });
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE allowlist SET ownership_proven = 1, ownership_method = ?, proven_at = ?
+       WHERE domain = ?`,
+    ).run(method, new Date().toISOString(), host);
+    appendAudit(db, {
+      actor,
+      action: "ownership.proven",
+      target: host,
+      decision: "info",
+      reason: `verified via ${method}`,
+    });
+  })();
 }
 
 /**
@@ -116,16 +120,18 @@ export function setActiveEligible(db: DB, input: string, eligible: boolean, acto
     });
     return false;
   }
-  db.prepare(`UPDATE allowlist SET active_eligible = ? WHERE domain = ?`).run(
-    eligible ? 1 : 0,
-    entry.domain,
-  );
-  appendAudit(db, {
-    actor,
-    action: "allowlist.set_active_eligible",
-    target: entry.domain,
-    decision: "info",
-    reason: `active_eligible=${eligible}`,
-  });
+  db.transaction(() => {
+    db.prepare(`UPDATE allowlist SET active_eligible = ? WHERE domain = ?`).run(
+      eligible ? 1 : 0,
+      entry.domain,
+    );
+    appendAudit(db, {
+      actor,
+      action: "allowlist.set_active_eligible",
+      target: entry.domain,
+      decision: "info",
+      reason: `active_eligible=${eligible}`,
+    });
+  })();
   return true;
 }

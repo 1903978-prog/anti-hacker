@@ -17,7 +17,7 @@ import { appendAudit, listAudit } from "./audit/log.js";
 import { engage, isEngaged, release } from "./governance/killswitch.js";
 import { requestApproval, requestOwnerEndpointApproval, type ScanMode } from "./governance/policy.js";
 import { getFindings, listScans, runPassiveScan } from "./scan/passive.js";
-import { runActiveScan } from "./scan/active.js";
+import { runActiveScan, loginPathSchema } from "./scan/active.js";
 import { checkReport } from "./scan/catalogue.js";
 import { apiAuth, failedAuthLimiter, parseAppTokens, noStore, rateLimit, revokeAllSessions, securityHeaders, sessionRoutes } from "./middleware.js";
 import { dashboard } from "./health/score.js";
@@ -62,6 +62,8 @@ export interface AppOptions {
   dropboxTokenFetch?: Parameters<typeof finishReconnect>[3];
   /** Clock for the 30-day sign-in (tests pass a fake one). */
   now?: () => number;
+  /** Where request log lines go (tests hand in a collector; default is stdout, silent under vitest). */
+  logSink?: LogSink;
 }
 import { DEFAULT_WEEKLY, getLastRun, runWeeklySweep } from "./schedule/weekly.js";
 import { backupMode, backupStatus, runRestoreDrill } from "./backup/drill.js";
@@ -77,6 +79,7 @@ import { eeesView } from "./eees/registry.js";
 import { getDelivery, tokenFrom, type DeliveryDeps } from "./delivery/ledger.js";
 import { getHistory } from "./delivery/history.js";
 import { trustProxy } from "./util/publicHost.js";
+import { requestLogger, type LogSink } from "./util/log.js";
 
 // Until a real auth layer exists, the actor is a fixed operator identity.
 // Every governance action is still attributed in the audit trail.
@@ -98,6 +101,7 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
   // X-Forwarded-For, which the platform appended. A caller cannot rotate fake values to dodge the rate
   // limit, and visitors do not all share one internal proxy address (see trustProxy).
   app.set("trust proxy", trustProxy);
+  app.use(requestLogger(options.logSink ?? (process.env.VITEST ? () => {} : undefined)));
   app.use(securityHeaders());
   // Smaller pages and scripts: the first visit after a cold start is the slow one.
   app.use(compression());
@@ -130,7 +134,7 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
     res.json({
       ok: true,
       killSwitch: isEngaged(db) ? "engaged" : "released",
-      store: { ok: s.ok, checkedAt: s.at, schemaVersion: s.schemaVersion, brokenLinks: s.brokenLinks },
+      store: { ok: s.ok, checkedAt: s.at, schemaVersion: s.schemaVersion, brokenLinks: s.brokenLinks, auditChainOk: s.auditChainOk },
       measurement: measurementStatus(db),
     });
   });
@@ -201,7 +205,7 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
     const body = z.object({ method: z.enum(["dns-txt", "token-file"]) }).safeParse(req.body);
     if (!body.success) return badRequest(res, body.error.message);
     const result = await verifyOwnership(db, req.params.domain, body.data.method as ProofMethod, ACTOR);
-    res.status(result.verified ? 200 : 422).json(result);
+    res.status(result.verified ? 200 : result.killSwitch ? 423 : 422).json(result);
   });
 
   // --- Audit trail ----------------------------------------------------------
@@ -250,7 +254,7 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
   // --- Active scan (gated; active-eligible targets only; GET-only probes) ---
   app.post("/api/scan/active", async (req, res) => {
     const body = z
-      .object({ target: z.string(), loginPath: z.string().optional() })
+      .object({ target: z.string(), loginPath: loginPathSchema.optional() })
       .safeParse(req.body);
     if (!body.success) return badRequest(res, body.error.message);
     const result = await runActiveScan(db, {
@@ -493,7 +497,15 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
 
   // --- Static UI ------------------------------------------------------------
   const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
-  app.use(express.static(publicDir));
+  // Only the favicon gets a longer cache (1 day): it is a tiny image that rarely changes.
+  // app.js, index.html and the other scripts stay at max-age=0 so a release is seen at once.
+  app.use(
+    express.static(publicDir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith("favicon.svg")) res.setHeader("Cache-Control", "public, max-age=86400");
+      },
+    }),
+  );
 
   // Last resort: one bad request answers 500 as JSON (no stack, no details)
   // and never takes the server down.

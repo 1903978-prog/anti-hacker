@@ -3,7 +3,7 @@
  * Read-only. A missing or invalid file is reported as a problem, never turned
  * into a score: an app whose evidence file is broken is shown as UNKNOWN.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DB } from "../db.js";
@@ -57,6 +57,34 @@ export function checkCriteria(c: Criteria): string[] {
     }
   }
   return problems;
+}
+
+/** "mtime:size" of a file, or "missing". Changes whenever the file is rewritten. */
+function fileSig(path: string): string {
+  try {
+    const st = statSync(path);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return "missing";
+  }
+}
+
+const registryCache = new Map<string, { files: string[]; sigs: string[]; registry: Registry }>();
+
+/**
+ * loadRegistry with a cache keyed on the mtime and size of every file it read
+ * (criteria, apps, flows and each evidence file). Parsing about 200 KB of JSON
+ * on every request was ~40 ms; a stat per file is far cheaper and the cache is
+ * dropped the moment any of those files changes, so a score never goes stale.
+ */
+export function loadRegistryCached(dir: string = EEES_DIR): Registry {
+  const hit = registryCache.get(dir);
+  if (hit && hit.files.every((f, i) => fileSig(f) === hit.sigs[i])) return hit.registry;
+  // Take the signatures before reading: a write during the read leaves the entry stale-looking, so it reloads next time.
+  const registry = loadRegistry(dir);
+  const files = [join(dir, CURRENT_VERSION, "criteria.json"), join(dir, "apps.json"), join(dir, "flows.json"), ...registry.apps.apps.map((a) => join(dir, a.evidence))];
+  registryCache.set(dir, { files, sigs: files.map(fileSig), registry });
+  return registry;
 }
 
 export function loadRegistry(dir: string = EEES_DIR): Registry {
@@ -114,7 +142,7 @@ export interface EeesView {
 
 /** The whole dashboard: every app scored, plus the ESII portfolio index. */
 export function eeesView(db: DB | null, dir: string = EEES_DIR, now: Date = new Date()): EeesView {
-  const reg = loadRegistry(dir);
+  const reg = loadRegistryCached(dir);
   const apps = reg.apps.apps.map((app) =>
     scoreApp(reg.criteria, app, reg.evidence.get(app.id) ?? null, reg.flows, db ? liveResults(db, app.hosts, now) : {}, now),
   );

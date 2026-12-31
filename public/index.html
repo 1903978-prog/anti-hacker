@@ -274,7 +274,7 @@
         <h2>Secret token</h2>
         <div class="row">
           <input type="text" name="username" value="secval" autocomplete="username" hidden />
-          <input id="tokenInput" type="password" name="password" autocomplete="current-password" placeholder="paste your secval secret token" />
+          <input id="tokenInput" aria-label="Secval secret token" type="password" name="password" autocomplete="current-password" placeholder="paste your secval secret token" />
           <button id="tokenSave">Save</button>
         </div>
         <div id="tokenMsg" class="note">Needed once. This browser stays signed in.</div>
@@ -303,7 +303,7 @@
 
       <div class="card">
         <h2>Paste a report</h2>
-        <textarea id="reportText" placeholder="Paste a rating from another session: a table with Area | Score | Why, and lines like Database: Neon Postgres, Deploys via: GitHub to Fly, Usage: 300 GitHub minutes"></textarea>
+        <textarea id="reportText" aria-label="Pasted rating report" placeholder="Paste a rating from another session: a table with Area | Score | Why, and lines like Database: Neon Postgres, Deploys via: GitHub to Fly, Usage: 300 GitHub minutes"></textarea>
         <div class="row">
           <select id="reportApp" aria-label="App"></select>
           <button id="reportBtn">Save scores</button>
@@ -370,7 +370,7 @@
       <div class="card">
         <h2>Run a passive scan</h2>
         <div class="row">
-          <input id="scanUrl" placeholder="https://eendigo.com" />
+          <input id="scanUrl" aria-label="URL to scan" placeholder="https://eendigo.com" />
           <button id="scanBtn">Scan</button>
         </div>
         <div id="scanMsg" class="note"></div>
@@ -380,7 +380,7 @@
       <div class="card">
         <h2>Allowlist</h2>
         <div class="row" style="margin-bottom:12px">
-          <input id="addDomain" placeholder="add a domain you own (e.g. example.com)" />
+          <input id="addDomain" aria-label="Domain you own" placeholder="add a domain you own (e.g. example.com)" />
           <button id="addBtn" class="ghost">Add</button>
         </div>
         <table id="allowTable"><tbody></tbody></table>
@@ -415,7 +415,7 @@
         <div id="testsMsg" class="note"></div>
         <div id="copyFailedBox" hidden>
           <div class="note">Your browser blocked copying. Select all the text below, copy it and paste it into the chat.</div>
-          <textarea id="copyFailedText" readonly rows="10"></textarea>
+          <textarea id="copyFailedText" aria-label="Failed tests report" readonly rows="10"></textarea>
         </div>
         <div id="testsSummary" class="tsum"></div>
         <div class="row tfilter" role="group" aria-label="Show">

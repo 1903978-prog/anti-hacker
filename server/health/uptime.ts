@@ -54,7 +54,7 @@ export async function checkUptime(
       ts: new Date().toISOString(),
       ok: res.status < 400,
       status: res.status,
-      ms: Date.now() - started,
+      ms: Math.max(0, Date.now() - started), // a clock step back must not produce a negative time
       error: null,
       provider: detectProvider(res.headers),
     };
