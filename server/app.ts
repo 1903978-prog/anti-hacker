@@ -62,6 +62,8 @@ export interface AppOptions {
   dropboxTokenFetch?: Parameters<typeof finishReconnect>[3];
   /** Clock for the 30-day sign-in (tests pass a fake one). */
   now?: () => number;
+  /** Where request log lines go (tests hand in a collector; default is stdout, silent under vitest). */
+  logSink?: LogSink;
 }
 import { DEFAULT_WEEKLY, getLastRun, runWeeklySweep } from "./schedule/weekly.js";
 import { backupMode, backupStatus, runRestoreDrill } from "./backup/drill.js";
@@ -77,6 +79,7 @@ import { eeesView } from "./eees/registry.js";
 import { getDelivery, tokenFrom, type DeliveryDeps } from "./delivery/ledger.js";
 import { getHistory } from "./delivery/history.js";
 import { trustProxy } from "./util/publicHost.js";
+import { requestLogger, type LogSink } from "./util/log.js";
 
 // Until a real auth layer exists, the actor is a fixed operator identity.
 // Every governance action is still attributed in the audit trail.
@@ -98,6 +101,7 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
   // X-Forwarded-For, which the platform appended. A caller cannot rotate fake values to dodge the rate
   // limit, and visitors do not all share one internal proxy address (see trustProxy).
   app.set("trust proxy", trustProxy);
+  app.use(requestLogger(options.logSink ?? (process.env.VITEST ? () => {} : undefined)));
   app.use(securityHeaders());
   // Smaller pages and scripts: the first visit after a cold start is the slow one.
   app.use(compression());
@@ -130,7 +134,7 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
     res.json({
       ok: true,
       killSwitch: isEngaged(db) ? "engaged" : "released",
-      store: { ok: s.ok, checkedAt: s.at, schemaVersion: s.schemaVersion, brokenLinks: s.brokenLinks },
+      store: { ok: s.ok, checkedAt: s.at, schemaVersion: s.schemaVersion, brokenLinks: s.brokenLinks, auditChainOk: s.auditChainOk },
       measurement: measurementStatus(db),
     });
   });
