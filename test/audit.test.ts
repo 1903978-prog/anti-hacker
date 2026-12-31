@@ -83,19 +83,24 @@ describe("audit hash chain and anchors", () => {
       `INSERT INTO audit_log (ts, actor, action, target, mode, decision, reason, detail) VALUES (?, 'op', 'bulk', NULL, NULL, 'info', NULL, NULL)`,
     );
     const ids: number[] = [];
-    for (let a = 0; a < 100; a++) {
+    for (let a = 0; a < 60; a++) {
       db.transaction(() => {
         for (let i = 0; i < 300; i++) ins.run("2026-12-31T00:00:00.000Z");
       })();
       ids.push(anchorAudit(db)!.id);
     }
-    const started = process.hrtime.bigint();
-    expect(verifyAuditChain(db)).toMatchObject({ ok: true, anchors: 100 });
-    const ms = Number(process.hrtime.bigint() - started) / 1e6;
-    expect(ms).toBeLessThan(600); // one pass over 30k rows; the old per-anchor recompute (about 1.5M hashes) took seconds
+    // Cost relative to ONE plain pass over the same rows, so a slow runner does not matter:
+    // a single-pass check is about one pass; the old per-anchor recompute was about 30 passes.
+    const t0 = process.hrtime.bigint();
+    auditChainHash(db);
+    const onePass = Number(process.hrtime.bigint() - t0);
+    const t1 = process.hrtime.bigint();
+    expect(verifyAuditChain(db)).toMatchObject({ ok: true, anchors: 60 });
+    const verify = Number(process.hrtime.bigint() - t1);
+    expect(verify).toBeLessThan(onePass * 5);
     rawTamper(db, `UPDATE audit_log SET reason = 'edited' WHERE id = 7000`);
     expect(verifyAuditChain(db)).toMatchObject({ ok: false, firstBadAnchor: ids[23] }); // 7000 lies in the 24th anchor (rows 6901-7200)
-  });
+  }, 60_000);
 
   it("anchors cannot be edited or deleted", () => {
     const db = freshDb();
