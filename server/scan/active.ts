@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import type { DB } from "../db.js";
 import { requestApproval } from "../governance/policy.js";
@@ -13,6 +14,7 @@ import {
   analyzeHttpRedirect,
   analyzeHttpMethods,
   analyzeDns,
+  capFinding,
 } from "./checks.js";
 import {
   httpProbe as realHttp,
@@ -59,11 +61,26 @@ const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
  *  - a catch-all server (2xx for unknown paths) short-circuits the path checks
  *    to avoid false positives.
  */
+/**
+ * Login path for the lockout check: an absolute path only (leading "/", no scheme, host,
+ * whitespace, backslash or control characters), at most 200 characters, never "//...".
+ */
+export const loginPathSchema = z
+  .string()
+  .max(200)
+  .regex(/^\/(?!\/)\S*$/, "loginPath must be a path starting with '/'")
+  .refine((p) => !p.includes("\\") && ![...p].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f), {
+    message: "loginPath contains forbidden characters",
+  });
+
 export async function runActiveScan(
   db: DB,
   req: { actor: string; target: string; loginPath?: string },
   deps: ActiveScanDeps = {},
 ): Promise<ScanResult> {
+  if (req.loginPath !== undefined && !loginPathSchema.safeParse(req.loginPath).success) {
+    return { scanId: null, status: "denied", reason: "invalid loginPath", findings: [] };
+  }
   const decision = requestApproval(db, { actor: req.actor, target: req.target, mode: "active" });
   if (!decision.allowed || !decision.host) {
     return { scanId: null, status: "denied", reason: decision.reason, findings: [] };
@@ -220,7 +237,7 @@ export async function runActiveScan(
 
   // Retain only findings; cap the number kept to respect the retention limit.
   const maxFindings = Math.max(1, Math.floor(limits.maxRetainedBytes / 512));
-  const kept = findings.slice(0, maxFindings);
+  const kept = findings.slice(0, maxFindings).map(capFinding);
 
   const insert = db.prepare(
     `INSERT INTO findings (scan_id, severity, code, title, detail, created_at)

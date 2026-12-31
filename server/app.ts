@@ -17,7 +17,7 @@ import { appendAudit, listAudit } from "./audit/log.js";
 import { engage, isEngaged, release } from "./governance/killswitch.js";
 import { requestApproval, requestOwnerEndpointApproval, type ScanMode } from "./governance/policy.js";
 import { getFindings, listScans, runPassiveScan } from "./scan/passive.js";
-import { runActiveScan } from "./scan/active.js";
+import { runActiveScan, loginPathSchema } from "./scan/active.js";
 import { checkReport } from "./scan/catalogue.js";
 import { apiAuth, failedAuthLimiter, parseAppTokens, noStore, rateLimit, revokeAllSessions, securityHeaders, sessionRoutes } from "./middleware.js";
 import { dashboard } from "./health/score.js";
@@ -250,7 +250,7 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
   // --- Active scan (gated; active-eligible targets only; GET-only probes) ---
   app.post("/api/scan/active", async (req, res) => {
     const body = z
-      .object({ target: z.string(), loginPath: z.string().optional() })
+      .object({ target: z.string(), loginPath: loginPathSchema.optional() })
       .safeParse(req.body);
     if (!body.success) return badRequest(res, body.error.message);
     const result = await runActiveScan(db, {
