@@ -1,7 +1,8 @@
 import tls from "node:tls";
 import { randomBytes } from "node:crypto";
 import { Resolver } from "node:dns/promises";
-import { assertPublicHost } from "../util/publicHost.js";
+import { pinnedRequest, resolvePinned } from "../util/pinnedHttp.js";
+import type { Lookup } from "../util/publicHost.js";
 import type { AuthAttemptResult, DnsRecords, HttpResult, TlsResult } from "./types.js";
 
 /**
@@ -10,31 +11,12 @@ import type { AuthAttemptResult, DnsRecords, HttpResult, TlsResult } from "./typ
  */
 
 export async function httpProbe(url: string, timeoutMs: number, method = "GET"): Promise<HttpResult> {
-  await assertPublicHost(new URL(url).hostname);
-  const res = await fetch(url, {
+  const res = await pinnedRequest(url, {
     method,
-    redirect: "manual",
-    signal: AbortSignal.timeout(timeoutMs),
+    timeoutMs,
     headers: { "user-agent": "secval-passive/0.1 (+authorized self-scan)" },
   });
-
-  const headers: Record<string, string> = {};
-  res.headers.forEach((value, key) => {
-    headers[key.toLowerCase()] = value;
-  });
-
-  // Capture Set-Cookie separately (fetch folds them in getSetCookie()).
-  const setCookies =
-    typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
-
-  // Discard the body without reading it into retained memory.
-  try {
-    await res.body?.cancel();
-  } catch {
-    /* ignore */
-  }
-
-  return { status: res.status, headers, setCookies };
+  return { status: res.status, headers: res.headers, setCookies: res.setCookies };
 }
 
 /**
@@ -53,11 +35,9 @@ export async function authProbe(url: string, timeoutMs: number): Promise<AuthAtt
     password: randomBytes(16).toString("hex"),
   });
 
-  await assertPublicHost(new URL(url).hostname);
-  const res = await fetch(url, {
+  const res = await pinnedRequest(url, {
     method: "POST",
-    redirect: "manual",
-    signal: AbortSignal.timeout(timeoutMs),
+    timeoutMs,
     headers: {
       "user-agent": "secval-active/0.1 (+authorized self-scan)",
       "content-type": "application/x-www-form-urlencoded",
@@ -65,14 +45,8 @@ export async function authProbe(url: string, timeoutMs: number): Promise<AuthAtt
     body: body.toString(),
   });
 
-  const retryAfter = res.headers.has("retry-after");
+  const retryAfter = "retry-after" in res.headers;
   const rateLimited = res.status === 429 || res.status === 423 || retryAfter;
-
-  try {
-    await res.body?.cancel();
-  } catch {
-    /* ignore */
-  }
 
   return { status: res.status, rateLimited };
 }
@@ -108,9 +82,10 @@ export async function dnsProbe(host: string): Promise<DnsRecords> {
   return { txt, dmarcTxt, caa };
 }
 
-export async function tlsProbe(host: string, timeoutMs: number): Promise<TlsResult> {
+export async function tlsProbe(host: string, timeoutMs: number, resolve?: Lookup): Promise<TlsResult> {
+  let pinned;
   try {
-    await assertPublicHost(host);
+    pinned = await resolvePinned(host, resolve);
   } catch (err) {
     return { protocol: null, validTo: null, authorized: false, authorizationError: (err as Error).message };
   }
@@ -128,7 +103,7 @@ export async function tlsProbe(host: string, timeoutMs: number): Promise<TlsResu
     };
 
     const socket = tls.connect(
-      { host, port: 443, servername: host, timeout: timeoutMs },
+      { host, port: 443, servername: host, timeout: timeoutMs, lookup: pinned.lookup },
       () => {
         const cert = socket.getPeerCertificate();
         done({
