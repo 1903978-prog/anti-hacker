@@ -493,7 +493,15 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
 
   // --- Static UI ------------------------------------------------------------
   const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
-  app.use(express.static(publicDir));
+  // Only the favicon gets a longer cache (1 day): it is a tiny image that rarely changes.
+  // app.js, index.html and the other scripts stay at max-age=0 so a release is seen at once.
+  app.use(
+    express.static(publicDir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith("favicon.svg")) res.setHeader("Cache-Control", "public, max-age=86400");
+      },
+    }),
+  );
 
   // Last resort: one bad request answers 500 as JSON (no stack, no details)
   // and never takes the server down.

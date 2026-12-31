@@ -18,6 +18,13 @@ describe("http api", () => {
     expect(res.body.ok).toBe(true);
   });
 
+  it("caches the favicon for a day but never app.js or index.html", async () => {
+    const a = app();
+    expect((await request(a).get("/favicon.svg")).headers["cache-control"]).toBe("public, max-age=86400");
+    expect((await request(a).get("/app.js")).headers["cache-control"]).toBe("public, max-age=0");
+    expect((await request(a).get("/index.html")).headers["cache-control"]).toBe("public, max-age=0");
+  });
+
   it("serves the seeded allowlist with the token", async () => {
     const res = await request(app()).get("/api/allowlist").set(auth);
     expect(res.status).toBe(200);
