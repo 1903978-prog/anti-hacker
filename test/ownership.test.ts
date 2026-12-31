@@ -113,3 +113,42 @@ describe("proof of ownership", () => {
     expect(getEntry(db, "eendigo.com")?.activeEligible).toBe(true);
   });
 });
+
+describe("ownership verification and the kill switch", () => {
+  it("makes no network call and audits a refusal while the kill switch is engaged", async () => {
+    const { engage } = await import("../server/governance/killswitch.js");
+    const { listAudit } = await import("../server/audit/log.js");
+    const db = freshDb();
+    const { token } = createChallenge(db, "eendigo.com", "op")!;
+    engage(db, "test");
+    let calls = 0;
+    const verifiers = {
+      resolveTxt: async () => { calls++; return [[token]]; },
+      fetchTokenFile: async () => { calls++; return token; },
+    };
+    for (const method of ["dns-txt", "token-file"] as const) {
+      const result = await verifyOwnership(db, "eendigo.com", method, "op", verifiers);
+      expect(result.verified).toBe(false);
+      expect(result.reason).toMatch(/kill switch/i);
+    }
+    expect(calls).toBe(0);
+    expect(getEntry(db, "eendigo.com")?.ownershipProven).toBe(false);
+    const denied = listAudit(db, 20).filter((a) => a.action === "ownership.verify" && a.decision === "deny");
+    expect(denied).toHaveLength(2);
+    expect(denied[0]?.reason).toMatch(/kill switch/i);
+  });
+
+  it("the verify route answers 423 with no network call while engaged", async () => {
+    const { default: request } = await import("supertest");
+    const { createApp } = await import("../server/app.js");
+    const { engage } = await import("../server/governance/killswitch.js");
+    const db = freshDb();
+    createChallenge(db, "eendigo.com", "op");
+    engage(db, "test");
+    const app = createApp(db, { apiToken: "t" });
+    const res = await request(app).post("/api/allowlist/eendigo.com/verify").set({ Authorization: "Bearer t" }).send({ method: "dns-txt" });
+    expect(res.status).toBe(423);
+    expect(res.body.verified).toBe(false);
+    expect(getEntry(db, "eendigo.com")?.ownershipProven).toBe(false);
+  });
+});

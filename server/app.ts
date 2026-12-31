@@ -201,7 +201,7 @@ export function createApp(db: DB, options: AppOptions = {}): Express {
     const body = z.object({ method: z.enum(["dns-txt", "token-file"]) }).safeParse(req.body);
     if (!body.success) return badRequest(res, body.error.message);
     const result = await verifyOwnership(db, req.params.domain, body.data.method as ProofMethod, ACTOR);
-    res.status(result.verified ? 200 : 422).json(result);
+    res.status(result.verified ? 200 : result.killSwitch ? 423 : 422).json(result);
   });
 
   // --- Audit trail ----------------------------------------------------------

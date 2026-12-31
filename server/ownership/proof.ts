@@ -5,6 +5,7 @@ import { toHostname } from "../util/host.js";
 import { getEntry, markProven } from "./allowlist.js";
 import { assertPublicHost } from "../util/publicHost.js";
 import { appendAudit } from "../audit/log.js";
+import { isEngaged } from "../governance/killswitch.js";
 
 export type ProofMethod = "dns-txt" | "token-file";
 
@@ -59,9 +60,15 @@ export async function verifyOwnership(
   method: ProofMethod,
   actor: string,
   verifiers: Verifiers = {},
-): Promise<{ verified: boolean; reason: string }> {
+): Promise<{ verified: boolean; reason: string; killSwitch?: true }> {
   const host = toHostname(input);
   if (!host) return { verified: false, reason: "invalid domain" };
+
+  // Verification contacts the target (DNS / HTTPS), so the kill switch stops it
+  // too. Checked before any lookup; fails closed and is audited.
+  if (isEngaged(db)) {
+    return { ...deny(db, host, method, actor, "kill switch is engaged"), killSwitch: true };
+  }
 
   const entry = getEntry(db, host);
   if (!entry) return deny(db, host, method, actor, "domain not on allowlist");
