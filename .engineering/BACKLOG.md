@@ -30,3 +30,8 @@ Only add tasks the user assigned. Each task also needs severity P0-P3, acceptanc
 | #86 | 252bf4c | 11 Dec 2026 | escH quote escaping, secrets reports without locations, email and live-check rules |
 | #87 | 5d8d0e1 | 11 Dec 2026 | CI runs real-Postgres tests; branch-cleanup lists in .engineering/branch-cleanup-2026-12-11 (deleting branches is Livio's action, run delete.sh without --go first) |
 Merge dates for #75-#82 are not re-verified here; SHAs are from git log.
+
+### Update 31 Dec 2026 (S5 runbook worker; appended, earlier rows unchanged)
+- T-SECVAL-4: #90 (whole-reply fix) and #91 are merged per the task brief (not re-verified against GitHub here); the "#90 open" text in the table above is stale. Verification stays PARTIAL: a real Lenovo answer through production is still not observed.
+- Backup second copy: Dropbox code and docs (`server/backup/dropbox*.ts`, `secondCopy.ts`, `docs/backup-second-copy.md`) are obsolete under the 29 Dec 2026 OneDrive-only rule (commit d585a64). Not deleted. A OneDrive copy (folder `CLAUDE WEEKLY B-UP`) does not exist in code yet; before switching Dropbox off, the OneDrive copy must cover it. Status BACKLOG, needs Livio's decision on how it is built.
+- New docs: `docs/runbook.md` (rollback, restore, drill, /health, kill switch) and `.engineering/dossier-bundle-b-2026-12-31.md` (NO-GO).

@@ -4,3 +4,5 @@ Database (Secval, 06 Nov 2026, evidence: selfDbReport in test/dbcheck.test.ts): 
 AI: [ ] source provenance [ ] authorisation-aware retrieval [ ] evidence check [ ] independent test questions [ ] fail-safe [ ] approved write permissions [ ] approval before external actions
 Frontend: [ ] desktop + mobile [ ] validated forms [ ] loading/error states [ ] no misleading actions or progress
 Operations: [ ] versioned releases [ ] rollback [ ] monitoring/alerts [ ] logs [ ] performance budget [ ] health checks
+
+Operations update 31 Dec 2026 (commit b85a7b7; append only, boxes above left as written): [x] rollback (GET /api/deploys + POST /api/rollback in server/deploy/rollback.ts, audited; test/rollback.test.ts; procedure in docs/runbook.md; never exercised live) [x] health checks (GET /health and /health/store in server/app.ts; test/health.test.ts; fields in docs/runbook.md). Tests passed per the parent session's verify run, not re-run by this worker. Not ticked, not proven: versioned releases (only the commit is exposed in /health), monitoring/alerts (no monitor or alert verified), logs, performance budget.
