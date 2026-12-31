@@ -21,6 +21,7 @@
 import type { DB } from "../db.js";
 import { requestApproval } from "../governance/policy.js";
 import { appendAudit } from "../audit/log.js";
+import { formatDateTimeUtc } from "../util/dates.js";
 import { alertConfigFromEnv, resendSender, type AlertConfig, type Sender } from "../notify/alerts.js";
 
 export type Level = 1 | 2 | 3 | 4 | 5;
@@ -497,7 +498,7 @@ export function cellStatus(row: { ts: string; ok: number | null } | undefined, n
 /** Plain-text daily (1 day) or weekly (7 days) reliability summary. "Not measured" is said, never hidden. */
 export function summaryText(db: DB, days: 1 | 7, now = new Date()): string {
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-  const lines = [`Lenovo reliability, last ${days === 1 ? "24 hours" : "7 days"} (to ${now.toISOString().slice(0, 16).replace("T", " ")} UTC). Readings come from manual Refresh only: these percentages are NOT availability (99% availability: NOT MEASURED).`, ""];
+  const lines = [`Lenovo reliability, last ${days === 1 ? "24 hours" : "7 days"} (to ${formatDateTimeUtc(now)}). Readings come from manual Refresh only: these percentages are NOT availability (99% availability: NOT MEASURED).`, ""];
   for (const app of MONITOR_ROWS) {
     lines.push(app === "lenovo" ? "Lenovo (shared machine)" : app);
     for (const level of APPLIES[app]) {

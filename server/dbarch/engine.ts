@@ -1,4 +1,5 @@
 import type { DB } from "../db.js";
+import { formatDateTimeUtc } from "../util/dates.js";
 import { isEngaged } from "../governance/killswitch.js";
 import { appendAudit } from "../audit/log.js";
 import { APPS, CALC_VERSION, HISTORICAL_BASELINE, TARGETS } from "./apps.js";
@@ -134,7 +135,7 @@ export async function runScan(db: DB, app: AppKey, tier: "quick" | "deep", deps:
         if (!stillDefined.has(old.checkId)) continue;
         const idx = checks.findIndex((c) => c.checkId === old.checkId);
         if (idx >= 0 && have.has(old.checkId)) continue;
-        const carried = { ...old, carried: true, evidence: old.carried ? old.evidence : `${old.evidence} (from deep audit ${old.ranAt})` };
+        const carried = { ...old, carried: true, evidence: old.carried ? old.evidence : `${old.evidence} (from deep audit ${formatDateTimeUtc(old.ranAt)})` };
         if (idx >= 0) checks[idx] = carried; else checks.push(carried);
       }
     }
@@ -250,7 +251,7 @@ export function checkStaleness(db: DB, deps: Pick<Deps, "env" | "now">, staleMs:
     const last = lastSuccessful(db, app);
     if (!last) continue;
     if (now.getTime() - Date.parse(last.finished_at) > staleMs && !recentAlertOfKind(db, app, "stale", new Date(now.getTime() - 24 * 3_600_000).toISOString())) {
-      addAlert(db, { app, scanId: null, kind: "stale", severity: "P2", message: `No successful scan since ${last.finished_at}. Scores are stale.` }, now.toISOString());
+      addAlert(db, { app, scanId: null, kind: "stale", severity: "P2", message: `No successful scan since ${formatDateTimeUtc(last.finished_at)}. Scores are stale.` }, now.toISOString());
     }
   }
 }
