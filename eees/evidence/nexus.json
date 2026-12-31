@@ -80,6 +80,13 @@
       "raw": 0.43,
       "coverage": 5,
       "standardVersion": "1.0.0"
+    },
+    {
+      "date": "2026-12-31",
+      "assured": 0.1,
+      "raw": 0.1,
+      "coverage": 1,
+      "standardVersion": "1.0.0"
     }
   ],
   "notes": []

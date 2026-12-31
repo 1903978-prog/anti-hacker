@@ -319,6 +319,13 @@
       "raw": 0.25,
       "coverage": 11.8,
       "standardVersion": "1.0.0"
+    },
+    {
+      "date": "2026-12-31",
+      "assured": 0,
+      "raw": 0,
+      "coverage": 2,
+      "standardVersion": "1.0.0"
     }
   ],
   "notes": [

@@ -73,7 +73,7 @@ record("D01.2", mig.length > 0, mig.length ? `${mig.length} migration file(s), e
 // D09.1 secrets in tracked files (working tree, not history)
 const SECRET_PATTERNS = [
   ["AWS access key", /AKIA[0-9A-Z]{16}/],
-  ["private key", /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/],
+  ["private key", /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----\s*[A-Za-z0-9+/=]{16,}/], // header plus key body; a bare header string is a fixture
   ["GitHub token", /\b(ghp|gho|ghs|ghu)_[A-Za-z0-9]{36}\b|github_pat_[A-Za-z0-9_]{60,}/],
   ["API secret key", /\bsk-(ant-|proj-)?[A-Za-z0-9_-]{32,}\b/],
   ["Slack token", /\bxox[baprs]-[A-Za-z0-9-]{10,}/],
