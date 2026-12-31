@@ -67,21 +67,49 @@ export function anchorAudit(db: DB, now: Date = new Date()): AuditAnchor | null 
   return { id: Number(info.lastInsertRowid), through_id: cur.lastId, row_count: cur.rows, chain_hash: cur.hash, created_at };
 }
 
-/** Recomputes the chain up to every anchor and compares. Read only. Works on any open store (live or restored copy). */
+/**
+ * Recomputes the chain once and compares it with every anchor as the running
+ * hash reaches that anchor's last row. One pass, so the cost grows with the
+ * number of audit rows, not with rows times anchors. Read only. Works on any
+ * open store (live or restored copy).
+ */
 export function verifyAuditChain(db: DB): ChainVerification {
   const exists = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_anchors'`).get();
   if (!exists) return { ok: true, anchors: 0, firstBadAnchor: null, reason: null };
   const anchors = db.prepare(`SELECT * FROM audit_anchors ORDER BY through_id`).all() as AuditAnchor[];
-  for (const a of anchors) {
-    const c = auditChainHash(db, a.through_id);
-    if (c.rows !== a.row_count || c.hash !== a.chain_hash) {
-      return {
-        ok: false,
-        anchors: anchors.length,
-        firstBadAnchor: a.id,
-        reason: c.rows < a.row_count ? "audit rows are missing" : "audit rows differ from the anchored hash",
-      };
+  if (anchors.length === 0) return { ok: true, anchors: 0, firstBadAnchor: null, reason: null };
+  const last = anchors[anchors.length - 1]!.through_id;
+  const stmt = db.prepare(
+    `SELECT id, ts, actor, action, target, mode, decision, reason, detail FROM audit_log
+     WHERE id <= ? ORDER BY id`,
+  );
+  const bad = (a: AuditAnchor, rows: number): ChainVerification => ({
+    ok: false,
+    anchors: anchors.length,
+    firstBadAnchor: a.id,
+    reason: rows < a.row_count ? "audit rows are missing" : "audit rows differ from the anchored hash",
+  });
+  let hash = GENESIS;
+  let rows = 0;
+  let next = 0; // index of the next anchor to check
+  const check = (): ChainVerification | null => {
+    const a = anchors[next]!;
+    return rows !== a.row_count || hash !== a.chain_hash ? bad(a, rows) : null;
+  };
+  for (const r of stmt.iterate(last) as Iterable<Row>) {
+    // anchors whose last row is before this row are complete: compare them first
+    while (next < anchors.length && anchors[next]!.through_id < (r.id as number)) {
+      const failed = check();
+      if (failed) return failed;
+      next++;
     }
+    hash = step(hash, r);
+    rows++;
+  }
+  while (next < anchors.length) {
+    const failed = check();
+    if (failed) return failed;
+    next++;
   }
   return { ok: true, anchors: anchors.length, firstBadAnchor: null, reason: null };
 }

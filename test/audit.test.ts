@@ -77,6 +77,26 @@ describe("audit hash chain and anchors", () => {
     expect(verifyAuditChain(db)).toMatchObject({ ok: false, reason: "audit rows are missing" });
   });
 
+  it("verifies many anchors in a single pass and names the first bad one", () => {
+    const db = freshDb();
+    const ins = db.prepare(
+      `INSERT INTO audit_log (ts, actor, action, target, mode, decision, reason, detail) VALUES (?, 'op', 'bulk', NULL, NULL, 'info', NULL, NULL)`,
+    );
+    const ids: number[] = [];
+    for (let a = 0; a < 100; a++) {
+      db.transaction(() => {
+        for (let i = 0; i < 300; i++) ins.run("2026-12-31T00:00:00.000Z");
+      })();
+      ids.push(anchorAudit(db)!.id);
+    }
+    const started = process.hrtime.bigint();
+    expect(verifyAuditChain(db)).toMatchObject({ ok: true, anchors: 100 });
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    expect(ms).toBeLessThan(600); // one pass over 30k rows; the old per-anchor recompute (about 1.5M hashes) took seconds
+    rawTamper(db, `UPDATE audit_log SET reason = 'edited' WHERE id = 7000`);
+    expect(verifyAuditChain(db)).toMatchObject({ ok: false, firstBadAnchor: ids[23] }); // 7000 lies in the 24th anchor (rows 6901-7200)
+  });
+
   it("anchors cannot be edited or deleted", () => {
     const db = freshDb();
     appendAudit(db, { actor: "op", action: "a.one", decision: "info" });
