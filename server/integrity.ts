@@ -1,5 +1,6 @@
 import type { DB } from "./db.js";
 import { MIGRATIONS } from "./migrations.js";
+import { anchorAudit, verifyAuditChain } from "./audit/chain.js";
 
 /**
  * Store integrity check. Runs SQLite's own checks on the live store: the file
@@ -21,6 +22,8 @@ export interface IntegrityResult {
   expectedSchemaVersion: number;
   /** The audit trail's append-only triggers are present. */
   auditGuarded: boolean;
+  /** Every stored audit anchor still matches a recomputed hash of the trail. */
+  auditChainOk: boolean;
 }
 
 export function checkIntegrity(db: DB, now: Date = new Date()): IntegrityResult {
@@ -47,7 +50,15 @@ export function checkIntegrity(db: DB, now: Date = new Date()): IntegrityResult 
   const names = new Set(triggers.map((t) => t.name));
   const auditGuarded = names.has("audit_log_no_update") && names.has("audit_log_no_delete");
 
+  let auditChainOk: boolean;
+  try {
+    auditChainOk = verifyAuditChain(db).ok;
+  } catch {
+    auditChainOk = false;
+  }
+
   const ok =
+    auditChainOk &&
     integrity.length === 1 &&
     integrity[0] === "ok" &&
     brokenLinks === 0 &&
@@ -61,6 +72,7 @@ export function checkIntegrity(db: DB, now: Date = new Date()): IntegrityResult 
     schemaVersion,
     expectedSchemaVersion,
     auditGuarded,
+    auditChainOk,
   };
 }
 
@@ -68,7 +80,16 @@ const latest = new WeakMap<DB, IntegrityResult>();
 
 /** Runs the check and remembers the result for /health. */
 export function refreshIntegrity(db: DB): IntegrityResult {
+  // Verify first, then anchor: a tampered trail is reported before the new
+  // anchor could bless it. Anchoring is append-only and best effort.
   const r = checkIntegrity(db);
+  if (r.auditChainOk) {
+    try {
+      anchorAudit(db);
+    } catch {
+      /* anchoring must never break the health check */
+    }
+  }
   latest.set(db, r);
   return r;
 }

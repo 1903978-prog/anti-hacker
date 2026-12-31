@@ -5,6 +5,7 @@ import { basename, dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import type { DB } from "../db.js";
 import { appendAudit } from "../audit/log.js";
+import { verifyAuditChain } from "../audit/chain.js";
 
 /**
  * Backup status and the daily restore drill. The drill restores the latest
@@ -90,9 +91,12 @@ export function checkStoreCopy(path: string): { ok: boolean; detail: string; all
   try {
     const check = copy.pragma("integrity_check", { simple: true });
     const rows = (copy.prepare(`SELECT COUNT(*) AS n FROM allowlist`).get() as { n: number }).n;
-    return check === "ok"
+    if (check !== "ok") return { ok: false, detail: `Restored copy is damaged: ${String(check)}` };
+    // The copy's audit trail must still match the hashes anchored inside it.
+    const chain = verifyAuditChain(copy);
+    return chain.ok
       ? { ok: true, detail: "intact", allowlistRows: rows }
-      : { ok: false, detail: `Restored copy is damaged: ${String(check)}` };
+      : { ok: false, detail: `Restored copy's audit trail fails its hash check: ${chain.reason}` };
   } finally {
     copy.close();
   }

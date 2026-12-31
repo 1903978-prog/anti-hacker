@@ -289,6 +289,24 @@ export const MIGRATIONS: Migration[] = [
       rule("uptime_checks", "ms", "NEW.ms IS NULL OR NEW.ms >= 0", "uptime_checks.ms cannot be negative"),
     ].join("\n"),
   },
+  {
+    version: 11,
+    name: "audit hash-chain anchors (tamper evidence)",
+    sql: `
+    CREATE TABLE IF NOT EXISTS audit_anchors (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      through_id INTEGER NOT NULL CHECK (through_id > 0),
+      row_count  INTEGER NOT NULL CHECK (row_count > 0),
+      chain_hash TEXT NOT NULL CHECK (length(chain_hash) = 64),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS audit_anchors_through ON audit_anchors (through_id);
+    CREATE TRIGGER IF NOT EXISTS audit_anchors_no_update BEFORE UPDATE ON audit_anchors
+      BEGIN SELECT RAISE(ABORT, 'audit_anchors is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS audit_anchors_no_delete BEFORE DELETE ON audit_anchors
+      BEGIN SELECT RAISE(ABORT, 'audit_anchors is append-only'); END;
+    `,
+  },
 ];
 
 /** Applies every migration the database has not seen yet; returns their versions. */
